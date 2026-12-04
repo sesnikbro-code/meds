@@ -29,7 +29,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -51,6 +51,7 @@ function slotsFor(date) {
   const out = [];
   for (const m of activeMeds()) {
     if (m.start && date < m.start) continue;
+    if (m.end && date > m.end) continue;
     for (const t of m.times || []) out.push({ time: t, med: m });
   }
   out.sort((a, b) => a.time.localeCompare(b.time) || a.med.name.localeCompare(b.med.name, 'he'));
@@ -142,7 +143,10 @@ function renderMeds() {
   if (!meds.length) { main.innerHTML = emptyState(); return; }
   main.innerHTML = meds.map((m) => {
     const times = (m.times || []).slice().sort();
-    const freq = times.length === 1 ? 'יומי' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
+    const freq = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
+    const dmy = (s) => s ? s.split('-').reverse().join('.') : '';
+    const today = ymd(new Date());
+    const dates = `מתאריך ${dmy(m.start)}${m.end ? ` עד ${dmy(m.end)}` : ' · ללא תאריך הפסקה'}${m.end && m.end < today ? ' · הסתיים' : ''}`;
     let pill = '';
     if (m.stock != null) {
       const daysLeft = times.length ? Math.floor(m.stock / ((m.dose || 1) * times.length)) : null;
@@ -153,7 +157,8 @@ function renderMeds() {
     return `<div class="card med-card" data-act="edit" data-med="${esc(m.id)}" role="button" tabindex="0">
       <div class="head"><div class="med-ic"><i class="ti ${formOf(m).icon}"></i></div>
         <div><div class="name">${esc(m.name)}</div>
-        <div class="sub">${freq} · ${times.join(', ')} · ${esc(amount(m, m.dose || 1))}${m.note ? ` · ${esc(m.note)}` : ''}</div></div></div>
+        <div class="sub">${esc(amount(m, m.dose || 1))} בכל פעם · ${freq} (${times.join(', ')})${m.note ? ` · ${esc(m.note)}` : ''}</div>
+        <div class="sub">${dates}</div></div></div>
       ${pill}</div>`;
   }).join('');
 }
@@ -175,7 +180,7 @@ function renderProgress() {
         const date = ymd(d);
         let cls = '';
         if (S.log[keyOf(date, m.id, t)]) { cls = 'ok'; taken++; due++; }
-        else if ((!m.start || date >= m.start) && isLate(date, t)) { cls = 'bad'; due++; }
+        else if ((!m.start || date >= m.start) && (!m.end || date <= m.end) && isLate(date, t)) { cls = 'bad'; due++; }
         rows += `<span><i class="dot ${cls}" title="${date} ${t}"></i></span>`;
       }
     }
@@ -320,6 +325,8 @@ function openMed(id = null) {
   form.dose.value = m?.dose ?? 1;
   form.stock.value = m?.stock ?? '';
   form.note.value = m?.note || '';
+  form.start.value = m?.start || ymd(new Date());
+  form.end.value = m?.end || '';
   $('#timesList').innerHTML = '';
   (m?.times?.length ? m.times.slice().sort() : ['08:00']).forEach(addTimeInput);
   dlg.showModal();
@@ -340,6 +347,9 @@ form.addEventListener('submit', async (ev) => {
   if (!times.length) return ($('#formError').textContent = 'הוסף לפחות שעה אחת');
   if (new Set(times).size !== times.length) return ($('#formError').textContent = 'יש שעה שמופיעה פעמיים');
   if (!(dose > 0)) return ($('#formError').textContent = 'הכמות בכל פעם צריכה להיות גדולה מאפס');
+  const start = form.start.value || ymd(new Date());
+  const end = form.end.value || null;
+  if (end && end < start) return ($('#formError').textContent = 'תאריך ההפסקה לפני תאריך ההתחלה');
   const old = editingId ? S.meds[editingId] : null;
   const med = {
     id: editingId || uid(),
@@ -347,7 +357,7 @@ form.addEventListener('submit', async (ev) => {
     times: times.sort(),
     stock: stockRaw === '' ? null : Math.max(0, Number(stockRaw)),
     note: form.note.value.trim(),
-    start: old?.start || ymd(new Date()),
+    start, end,
     active: true,
   };
   try { await store.saveMed(med); dlg.close(); toast(old ? 'התרופה עודכנה' : 'התרופה נוספה'); }
