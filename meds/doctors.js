@@ -1,0 +1,174 @@
+// Doctors and upcoming appointments: for each doctor a checklist of what to prepare / bring,
+// and notes or tasks that came out of the meeting. Saved on this phone (localStorage).
+
+const KEY = 'doctors';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+const DEFAULT_BRING = ['התחייבות (טופס 17)', 'הפניה'];
+
+export function loadDoctors() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } }
+function save(list) { localStorage.setItem(KEY, JSON.stringify(list)); }
+
+const open = new Set(); // cards kept open across re-renders
+let ctx = null; // { toast, rerender }
+let editingId = null;
+
+function daysUntil(date) {
+  const t = new Date(ymd(new Date()) + 'T12:00');
+  return Math.round((new Date(date + 'T12:00') - t) / 864e5);
+}
+export function apptText(d, withCountdown = true) {
+  if (!d.date) return 'אין פגישה קבועה';
+  const dt = new Date(d.date + 'T12:00');
+  const n = daysUntil(d.date);
+  const when = n === 0 ? 'היום' : n === 1 ? 'מחר' : `יום ${DAYS[dt.getDay()]} ${dt.getDate()}.${dt.getMonth() + 1}`;
+  const cd = !withCountdown ? '' : n < 0 ? ' · הפגישה עברה' : n > 1 ? ` · בעוד ${n} ימים` : '';
+  return `${when}${d.time ? ` ב-${d.time}` : ''}${d.place ? ` · ${esc(d.place)}` : ''}${cd}`;
+}
+
+// Appointments today / tomorrow, for the Today screen.
+export function upcomingBanner() {
+  const soon = loadDoctors().filter((d) => d.date && daysUntil(d.date) >= 0 && daysUntil(d.date) <= 1)
+    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  return soon.map((d) => {
+    const missing = d.bring.filter((x) => !x.done).length;
+    return `<div class="sync appt-banner" data-act="drOpenView" data-dr="${esc(d.id)}"><i class="ti ti-calendar-event"></i>
+      <span><b>${esc(d.name)}</b> ${apptText(d, false)}${missing ? ` · חסרים ${missing} דברים להכין` : ' · הכל מוכן'}</span></div>`;
+  }).join('');
+}
+
+function listHtml(d, kind, title, placeholder) {
+  const items = d[kind];
+  return `<div class="dr-sec"><div class="dr-sec-title">${title}</div>
+    ${items.map((x) => `<label class="chk ${x.done ? 'done' : ''}">
+      <input type="checkbox" data-act="drToggle" data-dr="${esc(d.id)}" data-kind="${kind}" data-item="${esc(x.id)}" ${x.done ? 'checked' : ''}>
+      <span>${esc(x.text)}</span>
+      <button type="button" class="icon-btn small" data-act="drDelItem" data-dr="${esc(d.id)}" data-kind="${kind}" data-item="${esc(x.id)}" aria-label="הסר"><i class="ti ti-x"></i></button>
+    </label>`).join('')}
+    <form class="add-item" data-dr="${esc(d.id)}" data-kind="${kind}">
+      <input maxlength="120" placeholder="${placeholder}"><button type="submit" class="secondary small-btn"><i class="ti ti-plus"></i></button>
+    </form></div>`;
+}
+
+export function renderDoctors() {
+  const list = loadDoctors().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+  let html = `<div class="sec-head"><h2>רופאים ופגישות</h2>
+    <button class="primary small-btn" data-act="drAdd"><i class="ti ti-plus"></i> רופא חדש</button></div>`;
+  if (!list.length) html += `<div class="card dr-empty">עוד אין רופאים. לחץ על "רופא חדש" כדי להוסיף, למשל רופא כבד או אונקולוג.</div>`;
+  for (const d of list) {
+    const missing = d.bring.filter((x) => !x.done).length;
+    const todo = d.after.filter((x) => !x.done).length;
+    const n = d.date ? daysUntil(d.date) : null;
+    html += `<details class="card dr-card ${n != null && n >= 0 && n <= 2 ? 'soon' : ''}" data-dr="${esc(d.id)}" ${open.has(d.id) ? 'open' : ''}>
+      <summary><div class="med-ic"><i class="ti ti-stethoscope"></i></div>
+        <div class="info"><div class="name">${esc(d.name)}${d.doctor ? ` · <span class="dr-name">${esc(d.doctor)}</span>` : ''}</div>
+          <div class="sub">${apptText(d)}</div>
+          <div class="dr-badges">${missing ? `<span class="pill warn">להכין: ${missing}</span>` : d.bring.length ? `<span class="pill">הכל מוכן ✓</span>` : ''}
+            ${todo ? `<span class="pill warn">משימות אחרי הפגישה: ${todo}</span>` : ''}</div></div>
+        <i class="ti ti-chevron-down chev"></i></summary>
+      ${listHtml(d, 'bring', 'להכין ולהביא לפגישה', 'עוד משהו להביא (בדיקות דם, צילום…)')}
+      ${listHtml(d, 'after', 'הערות ומשימות אחרי הפגישה', 'מה צריך לעשות בעקבות הפגישה')}
+      <div class="btn-row"><button class="secondary" data-act="drEdit" data-dr="${esc(d.id)}"><i class="ti ti-pencil"></i> פגישה הבאה / עריכה</button></div>
+    </details>`;
+  }
+  return html;
+}
+
+function update(id, fn) {
+  const list = loadDoctors();
+  const d = list.find((x) => x.id === id);
+  if (!d) return;
+  fn(d, list);
+  save(list);
+  ctx.rerender();
+}
+
+export function doctorsAction(act, el) {
+  const id = el.dataset.dr;
+  if (act === 'drAdd') { openDialog(null); return true; }
+  if (act === 'drEdit') { openDialog(id); return true; }
+  if (act === 'drToggle') {
+    update(id, (d) => { const x = d[el.dataset.kind].find((i) => i.id === el.dataset.item); if (x) x.done = el.checked; });
+    return true;
+  }
+  if (act === 'drDelItem') {
+    update(id, (d) => { d[el.dataset.kind] = d[el.dataset.kind].filter((i) => i.id !== el.dataset.item); });
+    return true;
+  }
+  return false;
+}
+
+function openDialog(id) {
+  editingId = id;
+  const d = id ? loadDoctors().find((x) => x.id === id) : null;
+  const f = document.querySelector('#drForm');
+  f.reset();
+  document.querySelector('#drTitle').textContent = d ? 'עריכת רופא ופגישה' : 'רופא חדש';
+  document.querySelector('#drDelete').style.display = d ? '' : 'none';
+  document.querySelector('#drError').textContent = '';
+  f.drName.value = d?.name || '';
+  f.drDoctor.value = d?.doctor || '';
+  f.drDate.value = d?.date || '';
+  f.drTime.value = d?.time || '';
+  f.drPlace.value = d?.place || '';
+  document.querySelector('#drNewMeeting').style.display = d && d.date ? '' : 'none';
+  document.querySelector('#drDialog').showModal();
+}
+
+export function initDoctors(c) {
+  ctx = c;
+  const dlg = document.querySelector('#drDialog');
+  const f = document.querySelector('#drForm');
+  document.querySelector('#drCancel').onclick = () => dlg.close();
+  f.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const name = f.drName.value.trim();
+    if (!name) { document.querySelector('#drError').textContent = 'כתוב איזה רופא (למשל רופא כבד)'; return; }
+    const list = loadDoctors();
+    let d = list.find((x) => x.id === editingId);
+    if (!d) {
+      d = { id: uid(), bring: DEFAULT_BRING.map((text) => ({ id: uid(), text, done: false })), after: [] };
+      list.push(d);
+      open.add(d.id);
+    }
+    Object.assign(d, { name, doctor: f.drDoctor.value.trim(), date: f.drDate.value, time: f.drTime.value, place: f.drPlace.value.trim() });
+    save(list);
+    dlg.close();
+    ctx.toast(editingId ? 'נשמר' : 'הרופא נוסף');
+    ctx.rerender();
+  });
+  // New meeting: keep the doctor, clear the date and reset the "to bring" checklist for the next visit.
+  document.querySelector('#drNewMeeting').onclick = () => {
+    if (!confirm('לקבוע פגישה חדשה? רשימת "להכין" תתאפס (הסימונים יורדו). המשימות מהפגישה הקודמת נשארות.')) return;
+    update(editingId, (d) => { d.bring.forEach((x) => { x.done = false; }); d.date = ''; d.time = ''; });
+    openDialog(editingId);
+  };
+  document.querySelector('#drDelete').onclick = () => {
+    const d = loadDoctors().find((x) => x.id === editingId);
+    if (!d || !confirm(`למחוק את ${d.name} וכל הרשימות שלו?`)) return;
+    save(loadDoctors().filter((x) => x.id !== editingId));
+    dlg.close();
+    ctx.toast('נמחק');
+    ctx.rerender();
+  };
+  // Add an item to a list
+  document.addEventListener('submit', (ev) => {
+    const form = ev.target.closest('.add-item');
+    if (!form) return;
+    ev.preventDefault();
+    const text = form.querySelector('input').value.trim();
+    if (!text) return;
+    update(form.dataset.dr, (d) => { d[form.dataset.kind].push({ id: uid(), text, done: false }); });
+  });
+  // Remember which cards are open
+  document.addEventListener('toggle', (ev) => {
+    const el = ev.target;
+    if (!el.matches?.('.dr-card')) return;
+    if (el.open) open.add(el.dataset.dr); else open.delete(el.dataset.dr);
+  }, true);
+}
+
+export function openDoctorCard(id) { open.add(id); }

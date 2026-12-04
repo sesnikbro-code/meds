@@ -1,6 +1,7 @@
 import { FIREBASE_CONFIG } from './config.js';
 import { createLocalStore, createFirebaseStore } from './store.js';
-import { initDocs, renderDocs, docsAction } from './docs.js?v=2.8';
+import { initDocs, renderDocs, docsAction } from './docs.js?v=2.9';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors } from './doctors.js?v=2.9';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -32,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '2.8'; // also update ?v= in index.html
+const APP_VERSION = '2.9'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -101,6 +102,7 @@ function renderToday() {
   const label = dayOffset === 0 ? 'היום' : dayOffset === -1 ? 'אתמול' : dayOffset === 1 ? 'מחר'
     : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
   let html = sync.mode === 'local' ? '' : syncBanner();
+  if (dayOffset === 0) html += upcomingBanner();
   if ('Notification' in window && Notification.permission !== 'granted') {
     html += Notification.permission === 'denied'
       ? `<div class="sync err"><i class="ti ti-bell-off"></i> התזכורות חסומות · <button class="link-btn" data-act="settings">איך מפעילים</button></div>`
@@ -179,8 +181,9 @@ function weeklySummary() {
 
 function renderMeds() {
   const meds = activeMeds();
-  if (!meds.length) { main.innerHTML = emptyState(); return; }
-  main.innerHTML = `<button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
+  const top = renderDoctors() + `<div class="sec-head"><h2>תרופות</h2></div>`;
+  if (!meds.length) { main.innerHTML = top + emptyState(); return; }
+  main.innerHTML = top + `<button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
     const times = (m.times || []).slice().sort();
     const freq = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
     const dmy = (s) => s ? s.split('-').reverse().join('.') : '';
@@ -303,6 +306,8 @@ document.addEventListener('click', async (ev) => {
   if (el.matches('.nav button')) { view = el.dataset.view; dayOffset = 0; render(); window.scrollTo(0, 0); return; }
   const act = el.dataset.act;
   if (act?.startsWith('doc') && await docsAction(act, el)) return;
+  if (act === 'drOpenView') { openDoctorCard(el.dataset.dr); view = 'meds'; render(); return; }
+  if (act?.startsWith('dr') && doctorsAction(act, el)) return;
   if (act === 'settings') { view = 'settings'; render(); }
   else if (act === 'back') { view = 'today'; render(); }
   else if (act === 'day') { dayOffset += Number(el.dataset.d); render(); }
@@ -335,7 +340,7 @@ async function shareLink(link) {
 }
 
 function exportData() {
-  const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ ...S, doctors: loadDoctors() }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `meds-backup-${ymd(new Date())}.json`;
@@ -560,6 +565,7 @@ $('#lockForm').addEventListener('submit', async (ev) => {
   render();
 });
 
+initDoctors({ toast: (m) => toast(m), rerender: () => render() });
 initDocs({ main, toast: (m) => toast(m), isActive: () => view === 'docs', rerender: () => { if (view === 'docs') render(); } });
 
 // ---------- startup ----------

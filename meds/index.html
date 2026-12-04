@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FBF4F7">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=2.8">
+  <link rel="manifest" href="manifest.json?v=2.9">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=2.8">
+  <link rel="stylesheet" href="style.css?v=2.9">
 </head>
 <body class="locked">
   <header class="top">
@@ -105,6 +105,36 @@
     </div>
   </dialog>
 
+  <dialog id="drDialog">
+    <form id="drForm" class="doc-form">
+      <h2 id="drTitle">רופא חדש</h2>
+      <label>איזה רופא
+        <input name="drName" maxlength="40" placeholder="רופא כבד / אונקולוג / אורתופד" required>
+      </label>
+      <label>שם הרופא (לא חובה)
+        <input name="drDoctor" maxlength="40" placeholder="ד״ר אבו ארמילה">
+      </label>
+      <div class="row2">
+        <label>תאריך הפגישה
+          <input name="drDate" type="date">
+        </label>
+        <label>שעה
+          <input name="drTime" type="time">
+        </label>
+      </div>
+      <label>מקום
+        <input name="drPlace" maxlength="60" placeholder="הדסה עין כרם, מכון הכבד">
+      </label>
+      <button type="button" class="link-btn" id="drNewMeeting"><i class="ti ti-calendar-plus"></i> הפגישה הייתה, לקבוע פגישה חדשה</button>
+      <p class="form-error" id="drError"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="primary">שמור</button>
+        <button type="button" class="ghost" id="drCancel">ביטול</button>
+        <button type="button" class="danger" id="drDelete">מחק</button>
+      </div>
+    </form>
+  </dialog>
+
   <input type="file" id="docFiles" accept="image/*" multiple hidden>
   <dialog id="docDialog">
     <form id="docForm" class="doc-form">
@@ -141,6 +171,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=2.8"></script>
+  <script type="module" src="app.js?v=2.9"></script>
 </body>
 </html>
