@@ -29,7 +29,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -96,7 +96,7 @@ function renderToday() {
   const date = ymd(d);
   const label = dayOffset === 0 ? 'היום' : dayOffset === -1 ? 'אתמול' : dayOffset === 1 ? 'מחר'
     : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
-  let html = syncBanner();
+  let html = sync.mode === 'local' ? '' : syncBanner();
   html += `<div class="day-nav">
     <button class="icon-btn" data-act="day" data-d="-1" aria-label="יום קודם"><i class="ti ti-chevron-right"></i></button>
     <span class="label">${esc(label)} · ${d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span>
