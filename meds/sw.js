@@ -1,5 +1,5 @@
 // Service worker: lets the app open without internet and shows reminders.
-const CACHE = 'meds-v10'; // bump together with APP_VERSION in app.js
+const CACHE = 'meds-v11'; // bump together with APP_VERSION in app.js
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'config.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -35,12 +35,13 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  if (e.action === 'snooze') {
-    // "Snooze 10 min" button: tell the app; if it isn't running, open it with the request.
+  if (e.action === 'snooze' || e.action === 'take') {
+    // "Taken" / "Snooze 10 min" buttons: tell the app; if it isn't running, open it with the request.
     const keys = e.notification.data?.keys || [];
+    const type = e.action;
     e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      if (list.length) { list.forEach((c) => c.postMessage({ type: 'snooze', keys })); return; }
-      return self.clients.openWindow('./#snooze=' + encodeURIComponent(keys.join(',')));
+      if (list.length) { list.forEach((c) => c.postMessage({ type, keys })); return; }
+      return self.clients.openWindow(`./#${type}=` + encodeURIComponent(keys.join(',')));
     }));
     return;
   }

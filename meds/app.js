@@ -30,7 +30,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '1.9'; // also update ?v= in index.html
+const APP_VERSION = '2.0'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -99,6 +99,11 @@ function renderToday() {
   const label = dayOffset === 0 ? 'היום' : dayOffset === -1 ? 'אתמול' : dayOffset === 1 ? 'מחר'
     : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
   let html = sync.mode === 'local' ? '' : syncBanner();
+  if ('Notification' in window && Notification.permission !== 'granted') {
+    html += Notification.permission === 'denied'
+      ? `<div class="sync err"><i class="ti ti-bell-off"></i> התזכורות חסומות · <button class="link-btn" data-act="settings">איך מפעילים</button></div>`
+      : `<div class="sync err"><i class="ti ti-bell-off"></i> התזכורות כבויות · <button class="link-btn" data-act="askNotif">הפעל תזכורות</button></div>`;
+  }
   html += `<div class="day-nav">
     <button class="icon-btn" data-act="day" data-d="-1" aria-label="יום קודם"><i class="ti ti-chevron-right"></i></button>
     <span class="label">${esc(label)} · ${d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span>
@@ -131,7 +136,7 @@ function renderToday() {
         <div class="info"><div class="name">${esc(med.name)}</div>
           <div class="sub">${esc(amount(med, med.dose || 1))}${med.note ? ` · ${esc(med.note)}` : ''}</div>${by}</div>
         <button class="check ${e ? 'done' : late ? 'late' : ''}" data-act="toggle" data-med="${esc(med.id)}" data-time="${time}"
-          aria-label="${e ? 'בטל סימון' : 'סמן שנלקח'}: ${esc(med.name)} ${time}"><i class="ti ti-check"></i></button>
+          aria-label="${e ? 'בטל סימון' : 'סמן שנלקח'}: ${esc(med.name)} ${time}"><i class="ti ti-check"></i> ${e ? 'נלקח' : 'לקחתי'}</button>
       </div>`;
     }
     html += `</div>`;
@@ -386,11 +391,25 @@ async function notify(title, body, tag, keys = []) {
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
-      if (keys.length) opts.actions = [{ action: 'snooze', title: `דחה ${SNOOZE_MIN} דקות` }];
+      if (keys.length) opts.actions = [{ action: 'take', title: 'לקחתי ✓' }, { action: 'snooze', title: `דחה ${SNOOZE_MIN} דקות` }];
       return reg.showNotification(title, opts);
     }
   } catch { /* fall through */ }
   new Notification(title, opts);
+}
+
+// Mark doses as taken straight from the notification. Key format: YYYY-MM-DD_medId_HHMM
+async function takeKeys(keys) {
+  let n = 0;
+  for (const k of keys || []) {
+    if (S.log[k]) continue;
+    const m = k.match(/^(\d{4}-\d{2}-\d{2})_(.+)_(\d{2})(\d{2})$/);
+    const med = m && S.meds[m[2]];
+    if (!med) continue;
+    const entry = { date: m[1], medId: med.id, time: `${m[3]}:${m[4]}`, at: Date.now(), by: deviceName() || '' };
+    try { await store.setTaken(k, entry, med); n++; } catch (e) { console.error(e); }
+  }
+  if (n) toast('סומן שנלקח ✓');
 }
 
 // Push the reminder for these doses SNOOZE_MIN minutes later.
@@ -507,9 +526,20 @@ async function start() {
 
   const sm = location.hash.match(/snooze=([^&]+)/);
   if (sm) { history.replaceState(null, '', location.pathname); setTimeout(() => snooze(decodeURIComponent(sm[1]).split(',')), 500); }
-  navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'snooze') snooze(e.data.keys); });
+  navigator.serviceWorker?.addEventListener('message', (e) => {
+    if (e.data?.type === 'snooze') snooze(e.data.keys);
+    else if (e.data?.type === 'take') takeKeys(e.data.keys);
+  });
+  const tm = location.hash.match(/take=([^&]+)/);
+  const pendingTake = tm ? decodeURIComponent(tm[1]).split(',') : null;
+  if (tm) history.replaceState(null, '', location.pathname);
 
-  const onData = (data) => { S = data; render(); checkReminders(); };
+  let tookPending = false;
+  const onData = (data) => {
+    S = data; render();
+    if (pendingTake && !tookPending && store) { tookPending = true; takeKeys(pendingTake); }
+    checkReminders();
+  };
   const onSync = (s) => { sync = { ...sync, ...s }; render(); };
 
   const local = createLocalStore(onData);
