@@ -169,3 +169,12 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 .top .ver { font-size: 12px; color: var(--muted, #888); margin-inline-start: 8px; margin-inline-end: auto; align-self: center; }
+
+body.locked > :not(.lock):not(.toast) { visibility: hidden; }
+.lock { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.lock[hidden] { display: none; }
+.lock-box { width: 100%; max-width: 320px; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.lock-box h2 { margin: 0; font-size: 22px; }
+.lock-box p { margin: 0; color: var(--muted); font-size: 14px; }
+.lock-box input { text-align: center; font-size: 22px; letter-spacing: 4px; padding: 12px; }
+.lock-ic { font-size: 44px; color: var(--accent); }

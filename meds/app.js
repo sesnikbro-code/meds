@@ -29,7 +29,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -220,6 +220,13 @@ function renderSettings() {
       : `<p>אשר התראות כדי לקבל תזכורת בשעת כל תרופה.</p>
         <button class="primary" data-act="askNotif"><i class="ti ti-bell"></i> הפעל תזכורות</button>`}
     </div>
+    <h2>סיסמת פתיחה</h2><div class="card">
+      <p>${LS.get('lockHash', '') ? 'האפליקציה נעולה בסיסמה.' : 'אין סיסמה. האפליקציה נפתחת בלי נעילה.'}</p>
+      <div class="btn-row">
+        <button class="secondary" data-act="changePass"><i class="ti ti-key"></i> ${LS.get('lockHash', '') ? 'שנה סיסמה' : 'קבע סיסמה'}</button>
+        ${LS.get('lockHash', '') ? `<button class="secondary" data-act="lockNow"><i class="ti ti-lock"></i> נעל עכשיו</button>` : ''}
+      </div>
+    </div>
     <h2>גיבוי</h2><div class="card">
       <p>שמירת כל הנתונים לקובץ, למקרה הצורך.</p>
       <button class="secondary" data-act="export"><i class="ti ti-download"></i> הורד גיבוי</button>
@@ -278,6 +285,8 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'askNotif') { await Notification.requestPermission(); render(); checkReminders(); }
   else if (act === 'testNotif') notify('בדיקה', 'כך תיראה התזכורת לתרופה', 'test');
   else if (act === 'export') exportData();
+  else if (act === 'changePass') showLock(LS.get('lockHash', '') ? 'change' : 'set');
+  else if (act === 'lockNow') showLock('unlock');
 });
 
 async function shareLink(link) {
@@ -426,6 +435,65 @@ function checkReminders() {
   for (const k of Object.keys(sent)) if (sent[k] < cutoff) delete sent[k];
   LS.set('notified', sent);
 }
+
+// ---------- lock screen ----------
+// The password is chosen once on the first open; after that it is asked every time the app opens
+// (and when returning to it after LOCK_AFTER_MIN minutes in the background). Only a hash is stored.
+const LOCK_AFTER_MIN = 2;
+let hiddenAt = 0;
+const normUser = (u) => u.trim().toLowerCase();
+async function hashPass(p, user = '') {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('meds-lock:' + normUser(user) + '\n' + p));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function showLock(mode) { // mode: 'set' | 'unlock' | 'change'
+  const lock = $('#lock');
+  lock.dataset.mode = mode;
+  const setting = mode !== 'unlock';
+  $('#lockTitle').textContent = mode === 'set' ? 'בחר סיסמת פתיחה' : mode === 'change' ? 'בחר סיסמה חדשה' : 'הכנס סיסמה';
+  $('#lockHint').textContent = setting ? 'שם משתמש לא חובה. סיסמה: לפחות 4 תווים. נשמר בטלפון הזה בלבד, ואין דרך לשחזר.' : '';
+  $('#lockUser').hidden = !setting && !LS.get('lockHasUser', false);
+  $('#lockUser').placeholder = setting ? 'שם משתמש (לא חובה)' : 'שם משתמש';
+  $('#lockUser').value = '';
+  $('#lockPass2').hidden = !setting;
+  $('#lockBtn').textContent = setting ? 'שמור סיסמה' : 'פתח';
+  $('#lockError').textContent = '';
+  $('#lockPass').value = ''; $('#lockPass2').value = '';
+  lock.hidden = false;
+  document.body.classList.add('locked');
+  setTimeout(() => ($('#lockUser').hidden ? $('#lockPass') : $('#lockUser')).focus(), 50);
+}
+function hideLock() { $('#lock').hidden = true; document.body.classList.remove('locked'); }
+$('#lockType').onclick = () => {
+  const text = $('#lockPass').inputMode === 'numeric';
+  for (const i of [$('#lockPass'), $('#lockPass2')]) i.inputMode = text ? 'text' : 'numeric';
+  $('#lockType').textContent = text ? 'רק מספרים' : 'להקליד גם אותיות';
+  $('#lockPass').focus();
+};
+$('#lockForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const mode = $('#lock').dataset.mode;
+  const p = $('#lockPass').value;
+  const u = $('#lockUser').value;
+  const err = (m) => { $('#lockError').textContent = m; };
+  if (mode === 'unlock') {
+    if (await hashPass(p, u) === LS.get('lockHash', '')) hideLock();
+    else { err(LS.get('lockHasUser', false) ? 'שם משתמש או סיסמה שגויים' : 'סיסמה שגויה'); $('#lockPass').value = ''; }
+    return;
+  }
+  if (p.length < 4) return err('לפחות 4 תווים');
+  if (p !== $('#lockPass2').value) return err('הסיסמאות לא זהות');
+  LS.set('lockHash', await hashPass(p, u));
+  LS.set('lockHasUser', !!normUser(u));
+  hideLock();
+  toast('הסיסמה נשמרה');
+  if (view === 'settings') render();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (LS.get('lockHash', '') && $('#lock').hidden && Date.now() - hiddenAt > LOCK_AFTER_MIN * 60000) showLock('unlock');
+});
+showLock(LS.get('lockHash', '') ? 'unlock' : 'set');
 
 // ---------- startup ----------
 function newFamilyCode() {

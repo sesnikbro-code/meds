@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="locked">
   <header class="top">
     <h1 id="title">היום</h1>
     <span class="ver" id="ver"></span>
@@ -69,6 +69,20 @@
   </dialog>
 
   <div class="toast" id="toast" role="status"></div>
+
+  <div class="lock" id="lock" hidden>
+    <form class="lock-box" id="lockForm" autocomplete="off">
+      <div class="lock-ic"><i class="ti ti-lock"></i></div>
+      <h2 id="lockTitle">הכנס סיסמה</h2>
+      <p id="lockHint"></p>
+      <input id="lockUser" type="text" maxlength="32" placeholder="שם משתמש" aria-label="שם משתמש" autocapitalize="off" spellcheck="false">
+      <input id="lockPass" type="password" inputmode="numeric" maxlength="32" placeholder="סיסמה" aria-label="סיסמה">
+      <input id="lockPass2" type="password" inputmode="numeric" maxlength="32" placeholder="שוב את אותה סיסמה" aria-label="אימות סיסמה" hidden>
+      <p class="form-error" id="lockError"></p>
+      <button type="submit" class="primary" id="lockBtn">פתח</button>
+      <button type="button" class="link-btn" id="lockType">להקליד גם אותיות</button>
+    </form>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>
