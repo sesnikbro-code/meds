@@ -9,7 +9,7 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=2.1">
+  <link rel="stylesheet" href="style.css?v=2.2">
 </head>
 <body class="locked">
   <header class="top">
@@ -49,6 +49,9 @@
           <input name="dose" type="number" min="0.5" step="0.5" value="1" required>
         </label>
       </div>
+      <label>למה משמשת
+        <input name="purpose" maxlength="60" placeholder="לדילול דם">
+      </label>
       <div class="field-label">שעות</div>
       <div id="timesList" class="times"></div>
       <button type="button" class="link-btn" id="addTime"><i class="ti ti-plus"></i> הוסף שעה</button>
@@ -83,6 +86,17 @@
     </form>
   </dialog>
 
+  <dialog id="listDialog">
+    <div class="list-wrap">
+      <h2>רשימת התרופות</h2>
+      <div id="listBody"></div>
+      <div class="dialog-actions">
+        <button type="button" class="primary" id="closeList">סגור</button>
+        <button type="button" class="ghost" id="printList"><i class="ti ti-printer"></i> הדפס</button>
+      </div>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status"></div>
 
   <div class="lock" id="lock" hidden>
@@ -97,6 +111,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=2.1"></script>
+  <script type="module" src="app.js?v=2.2"></script>
 </body>
 </html>

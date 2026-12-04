@@ -30,7 +30,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '2.1'; // also update ?v= in index.html
+const APP_VERSION = '2.2'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -176,7 +176,7 @@ function weeklySummary() {
 function renderMeds() {
   const meds = activeMeds();
   if (!meds.length) { main.innerHTML = emptyState(); return; }
-  main.innerHTML = meds.map((m) => {
+  main.innerHTML = `<button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
     const times = (m.times || []).slice().sort();
     const freq = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
     const dmy = (s) => s ? s.split('-').reverse().join('.') : '';
@@ -193,6 +193,7 @@ function renderMeds() {
       <div class="head"><div class="med-ic"><i class="ti ${formOf(m).icon}"></i></div>
         <div><div class="name">${esc(m.name)}</div>
         <div class="sub">${esc(amount(m, m.dose || 1))} בכל פעם · ${freq} (${times.join(', ')})${m.note ? ` · ${esc(m.note)}` : ''}</div>
+        ${m.purpose ? `<div class="purpose">${esc(m.purpose)}</div>` : ''}
         <div class="sub">${dates}</div></div></div>
       ${pill}</div>`;
   }).join('');
@@ -310,6 +311,7 @@ document.addEventListener('click', async (ev) => {
       .map((s) => keyOf(today, s.med.id, s.time)));
   }
   else if (act === 'edit') openMed(el.dataset.med);
+  else if (act === 'fullList') openFullList();
   else if (act === 'share') shareLink(el.dataset.link);
   else if (act === 'joinCode') {
     const c = prompt('הקלד את קוד המשפחה מהטלפון השני:');
@@ -336,6 +338,29 @@ function exportData() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// ---------- full medication list (like the paper list: morning / noon / evening) ----------
+function openFullList() {
+  const today = ymd(new Date());
+  const meds = activeMeds().filter((m) => !m.end || m.end >= today);
+  const parts = [['בוקר', (t) => t >= '05:00' && t < '12:00'], ['צהריים', (t) => t >= '12:00' && t < '17:00'], ['ערב ולילה', (t) => t >= '17:00' || t < '05:00']];
+  let html = '';
+  for (const [label, inPart] of parts) {
+    const rows = [];
+    for (const m of meds) for (const t of (m.times || []).slice().sort()) if (inPart(t)) rows.push({ m, t });
+    if (!rows.length) continue;
+    rows.sort((a, b) => a.t.localeCompare(b.t) || a.m.name.localeCompare(b.m.name, 'he'));
+    html += `<h3>${label}</h3><ol class="plist">` + rows.map(({ m, t }) => `<li>
+      <div class="pl-head"><b>${esc(m.name)}</b><span>${t}</span></div>
+      <div class="pl-purpose">${m.purpose ? esc(m.purpose) : '<span class="muted">לא נרשם למה משמשת</span>'}</div>
+      <div class="sub">${esc(amount(m, m.dose || 1))}${m.note ? ` · ${esc(m.note)}` : ''}${m.end ? ` · עד ${m.end.split('-').reverse().join('.')}` : ''}</div>
+    </li>`).join('') + `</ol>`;
+  }
+  $('#listBody').innerHTML = html || '<p>אין תרופות פעילות</p>';
+  $('#listDialog').showModal();
+}
+$('#closeList').onclick = () => $('#listDialog').close();
+$('#printList').onclick = () => window.print();
+
 // ---------- medication form ----------
 const dlg = $('#medDialog');
 const form = $('#medForm');
@@ -360,6 +385,7 @@ function openMed(id = null) {
   form.dose.value = m?.dose ?? 1;
   form.stock.value = m?.stock ?? '';
   form.note.value = m?.note || '';
+  form.purpose.value = m?.purpose || '';
   form.start.value = m?.start || ymd(new Date());
   form.end.value = m?.end || '';
   $('#timesList').innerHTML = '';
@@ -399,6 +425,7 @@ form.addEventListener('submit', async (ev) => {
     times: times.sort(),
     stock: stockRaw === '' ? null : Math.max(0, Number(stockRaw)),
     note: form.note.value.trim(),
+    purpose: form.purpose.value.trim(),
     start, end,
     active: true,
   };

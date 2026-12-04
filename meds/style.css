@@ -187,3 +187,20 @@ body.locked > :not(.lock):not(.toast) { visibility: hidden; }
 .sum-bad { color: var(--bad-dark); font-weight: 600; margin-top: 8px; }
 .missed { margin: 6px 0 0; padding-inline-start: 18px; }
 .missed li { padding: 4px 0; font-size: 15px; }
+.full-list { width: 100%; margin-bottom: 12px; justify-content: center; }
+.purpose { color: var(--accent-dark); font-size: 14px; margin-top: 2px; }
+.list-wrap { padding: 18px; max-height: 85vh; overflow: auto; }
+.list-wrap h2 { margin: 0 0 6px; font-size: 20px; }
+.list-wrap h3 { margin: 14px 0 6px; font-size: 16px; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.plist { margin: 0; padding-inline-start: 22px; }
+.plist li { padding: 7px 0; border-bottom: 1px solid #F6E3EA; }
+.pl-head { display: flex; justify-content: space-between; gap: 8px; }
+.pl-head span { color: var(--muted); font-size: 14px; }
+.pl-purpose { font-size: 15px; }
+.muted { color: var(--muted); font-size: 13px; }
+@media print {
+  body > :not(#listDialog) { display: none !important; }
+  #listDialog { position: static; width: 100%; box-shadow: none; }
+  #listDialog .dialog-actions { display: none; }
+  .list-wrap { max-height: none; overflow: visible; }
+}
