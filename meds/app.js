@@ -30,7 +30,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '2.2'; // also update ?v= in index.html
+const APP_VERSION = '2.3'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -134,7 +134,9 @@ function renderToday() {
       html += `<div class="dose">
         <div class="med-ic"><i class="ti ${formOf(med).icon}"></i></div>
         <div class="info"><div class="name">${esc(med.name)}</div>
-          <div class="sub">${esc(amount(med, med.dose || 1))}${med.note ? ` · ${esc(med.note)}` : ''}</div>${by}</div>
+          <div class="sub">${esc(amount(med, med.dose || 1))}${med.note ? ` · ${esc(med.note)}` : ''}</div>${by}
+          ${med.instr ? `<details class="instr"><summary><i class="ti ti-file-text"></i> הוראות</summary>
+            <div class="instr-text">${esc(med.instr)}</div>${med.instrBy ? `<div class="instr-by">נכתב ע"י ${esc(med.instrBy)}</div>` : ''}</details>` : ''}</div>
         <button class="check ${e ? 'done' : late ? 'late' : ''}" data-act="toggle" data-med="${esc(med.id)}" data-time="${time}"
           aria-label="${e ? 'בטל סימון' : 'סמן שנלקח'}: ${esc(med.name)} ${time}"><i class="ti ti-check"></i> ${e ? 'נלקח' : 'לקחתי'}</button>
       </div>`;
@@ -353,6 +355,7 @@ function openFullList() {
       <div class="pl-head"><b>${esc(m.name)}</b><span>${t}</span></div>
       <div class="pl-purpose">${m.purpose ? esc(m.purpose) : '<span class="muted">לא נרשם למה משמשת</span>'}</div>
       <div class="sub">${esc(amount(m, m.dose || 1))}${m.note ? ` · ${esc(m.note)}` : ''}${m.end ? ` · עד ${m.end.split('-').reverse().join('.')}` : ''}</div>
+      ${m.instr ? `<div class="instr-text">${esc(m.instr)}${m.instrBy ? ` <span class="instr-by">(${esc(m.instrBy)})</span>` : ''}</div>` : ''}
     </li>`).join('') + `</ol>`;
   }
   $('#listBody').innerHTML = html || '<p>אין תרופות פעילות</p>';
@@ -386,6 +389,8 @@ function openMed(id = null) {
   form.stock.value = m?.stock ?? '';
   form.note.value = m?.note || '';
   form.purpose.value = m?.purpose || '';
+  form.instr.value = m?.instr || '';
+  form.instrBy.value = m?.instrBy || '';
   form.start.value = m?.start || ymd(new Date());
   form.end.value = m?.end || '';
   $('#timesList').innerHTML = '';
@@ -426,6 +431,8 @@ form.addEventListener('submit', async (ev) => {
     stock: stockRaw === '' ? null : Math.max(0, Number(stockRaw)),
     note: form.note.value.trim(),
     purpose: form.purpose.value.trim(),
+    instr: form.instr.value.trim(),
+    instrBy: form.instrBy.value.trim(),
     start, end,
     active: true,
   };

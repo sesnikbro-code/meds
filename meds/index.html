@@ -9,7 +9,7 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=2.2">
+  <link rel="stylesheet" href="style.css?v=2.3">
 </head>
 <body class="locked">
   <header class="top">
@@ -51,6 +51,12 @@
       </div>
       <label>למה משמשת
         <input name="purpose" maxlength="60" placeholder="לדילול דם">
+      </label>
+      <label>הוראות
+        <textarea name="instr" rows="3" maxlength="500" placeholder="להעלות ל-112 אחרי התייצבות"></textarea>
+      </label>
+      <label>נכתב ע"י
+        <input name="instrBy" maxlength="40" placeholder="ד״ר אבו ארמילה, 22.10.25">
       </label>
       <div class="field-label">שעות</div>
       <div id="timesList" class="times"></div>
@@ -111,6 +117,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=2.2"></script>
+  <script type="module" src="app.js?v=2.3"></script>
 </body>
 </html>
