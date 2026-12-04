@@ -29,7 +29,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -333,6 +333,13 @@ function openMed(id = null) {
 }
 
 $('#addTime').onclick = () => addTimeInput('');
+$('#durRow').onclick = (e) => {
+  const b = e.target.closest('button[data-days]');
+  if (!b) return;
+  const days = Number(b.dataset.days);
+  if (!form.start.value) form.start.value = ymd(new Date());
+  form.end.value = days ? ymd(addDays(new Date(form.start.value + 'T12:00'), days - 1)) : '';
+};
 $('#cancelMed').onclick = () => dlg.close();
 $('#fab').onclick = () => openMed();
 form.addEventListener('input', () => { $('#formError').textContent = ''; });
