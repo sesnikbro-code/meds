@@ -9,8 +9,40 @@ const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const DEFAULT_BRING = ['התחייבות (טופס 17)', 'הפניה'];
 
-export function loadDoctors() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } }
-function save(list) { localStorage.setItem(KEY, JSON.stringify(list)); }
+// In-memory copy; mirrored to localStorage, and to the family's cloud when connected.
+let cache = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } })();
+let cloud = null; // { F, col }
+export function loadDoctors() { return JSON.parse(JSON.stringify(cache)); }
+function save(list) {
+  const prev = new Map(cache.map((d) => [d.id, JSON.stringify(d)]));
+  cache = list;
+  localStorage.setItem(KEY, JSON.stringify(list));
+  if (!cloud) return;
+  const { F, col } = cloud;
+  const ids = new Set(list.map((d) => d.id));
+  for (const d of list) if (prev.get(d.id) !== JSON.stringify(d)) F.setDoc(F.doc(col, d.id), d).catch(console.error);
+  for (const id of prev.keys()) if (!ids.has(id)) F.deleteDoc(F.doc(col, id)).catch(console.error);
+}
+
+// Share doctors with the whole family through the cloud.
+export function connectDoctorsCloud(store) {
+  const { F, family } = store;
+  const col = F.collection(family, 'doctors');
+  cloud = { F, col };
+  const flag = 'doctors-migrated';
+  F.onSnapshot(col, (snap) => {
+    if (!localStorage.getItem(flag)) {
+      if (snap.metadata.fromCache) return; // wait for the server before merging this phone's own doctors
+      const remoteIds = new Set(snap.docs.map((d) => d.id));
+      for (const d of cache) if (!remoteIds.has(d.id)) F.setDoc(F.doc(col, d.id), d).catch(console.error);
+      localStorage.setItem(flag, '1');
+      if (cache.some((d) => !remoteIds.has(d.id))) return; // the snapshot with them will follow
+    }
+    cache = snap.docs.map((d) => d.data());
+    localStorage.setItem(KEY, JSON.stringify(cache));
+    ctx?.rerender();
+  }, console.error);
+}
 
 const open = new Set(); // cards kept open across re-renders
 let ctx = null; // { toast, rerender }

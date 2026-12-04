@@ -1,16 +1,13 @@
-// הגדרות Firebase לסנכרון בין הטלפונים.
-// כל עוד זה null, האפליקציה עובדת רק על הטלפון הנוכחי (בלי סנכרון).
-// אחרי שתפתח פרויקט ב-Firebase, הדבק כאן את האובייקט firebaseConfig שהוא נותן לך.
-// (המפתחות האלה לא סודיים, מותר שיהיו ב-GitHub. ההגנה היא בכללי Firestore.)
-//
-// דוגמה:
-// export const FIREBASE_CONFIG = {
-//   apiKey: "AIza...",
-//   authDomain: "my-meds.firebaseapp.com",
-//   projectId: "my-meds",
-//   storageBucket: "my-meds.appspot.com",
-//   messagingSenderId: "123456789",
-//   appId: "1:123456789:web:abc123"
-// };
+// Firebase: shared cloud storage so every phone in the family sees the same data.
+// (These keys are not secret; access is limited by the Firestore rules to this family's code.)
+export const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyASjBOlNBWpXJ5wXCufxBn4la2-uGIoFxk",
+  authDomain: "meds-aba.firebaseapp.com",
+  projectId: "meds-aba",
+  storageBucket: "meds-aba.firebasestorage.app",
+  messagingSenderId: "390595692046",
+  appId: "1:390595692046:web:1085eefb2b5df183f0de5f"
+};
 
-export const FIREBASE_CONFIG = null;
+// One shared family: every phone uses this code automatically.
+export const FAMILY_CODE = 'aba-M12xEF856yWKOCxe';

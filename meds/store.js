@@ -60,16 +60,17 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
     onSync({ status: 'err', msg: e.code === 'permission-denied' ? 'אין הרשאה לסנכרון. בדוק את כללי Firestore לפי ה-README.' : 'בעיה בסנכרון. מנסה שוב…' });
   };
 
-  // First time on this phone with sync: upload what was saved locally (if the family is empty).
-  async function migrate(remoteEmpty) {
-    if (localStorage.getItem('migrated')) return;
-    localStorage.setItem('migrated', 'true');
+  // First time on this phone with the cloud: add what was saved only on this phone (nothing is overwritten).
+  async function migrate() {
+    const flag = 'migrated-' + code;
+    if (localStorage.getItem(flag)) return;
     const old = local.snapshot();
-    if (!remoteEmpty || !Object.keys(old.meds).length) return;
     const b = F.writeBatch(db);
-    for (const m of Object.values(old.meds)) b.set(F.doc(medsCol, m.id), m);
-    for (const [k, e] of Object.entries(old.log)) if (e.date >= since) b.set(F.doc(logCol, k), e);
-    await b.commit();
+    let n = 0;
+    for (const m of Object.values(old.meds)) if (!S.meds[m.id]) { b.set(F.doc(medsCol, m.id), m); n++; }
+    for (const [k, e] of Object.entries(old.log)) if (e.date >= since && !S.log[k]) { b.set(F.doc(logCol, k), e); n++; }
+    if (n) await b.commit();
+    localStorage.setItem(flag, 'true');
   }
 
   F.onSnapshot(medsCol, { includeMetadataChanges: false }, (snap) => {
@@ -77,7 +78,7 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
     snap.forEach((d) => { S.meds[d.id] = d.data(); });
     if (!snap.metadata.fromCache) {
       onSync({ status: 'ok', msg: '' });
-      migrate(snap.empty).catch(console.error);
+      setTimeout(() => migrate().catch(console.error), 1500);
     }
     gotMeds = true;
     emit();
@@ -91,6 +92,7 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
   }, onErr);
 
   return {
+    F, db, family: F.doc(db, 'families', code),
     async saveMed(m) { await F.setDoc(F.doc(medsCol, m.id), m); },
     async deleteMed(id) {
       const b = F.writeBatch(db);

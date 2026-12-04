@@ -29,6 +29,105 @@ const allDocs = () => tx('readonly', (st) => st.getAll());
 const putDoc = (d) => tx('readwrite', (st) => st.put(d));
 const delDoc = (id) => tx('readwrite', (st) => st.delete(id));
 
+// ---------- family cloud (Firestore): metadata in docs/{id}, each photo in docImages/{id}_{page} ----------
+let cloud = null; // { F, docsCol, imgCol }
+const blobToB64 = (b) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
+function b64ToBlob(b64) {
+  const bin = atob(b64); const a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], { type: 'image/jpeg' });
+}
+// A Firestore document holds up to 1MB, so shrink the photo until it fits.
+async function cloudB64(blob) {
+  let b64 = await blobToB64(blob);
+  if (b64.length < 950000) return b64;
+  const bmp = await createImageBitmap(blob);
+  let k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), q = 0.75;
+  for (let tries = 0; tries < 8; tries++) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+    b64 = await blobToB64(b);
+    if (b64.length < 950000) return b64;
+    k *= 0.85; q = Math.max(0.5, q - 0.05);
+  }
+  return b64;
+}
+const meta = (d) => ({ id: d.id, title: d.title || '', date: d.date || '', text: d.text || '', ocr: d.ocr || 'done',
+  ocrVer: d.ocrVer || 1, created: d.created || Date.now(), updated: d.updated || Date.now(), pages: d.images.length });
+
+async function pushDoc(doc) {
+  if (!cloud) return;
+  const { F, docsCol, imgCol } = cloud;
+  if (!doc.cloud) {
+    for (let i = 0; i < doc.images.length; i++) await F.setDoc(F.doc(imgCol, `${doc.id}_${i}`), { data: await cloudB64(doc.images[i]) });
+    doc.cloud = true;
+    await putDoc(doc);
+  }
+  await F.setDoc(F.doc(docsCol, doc.id), meta(doc));
+}
+// Save on this phone and share with the family.
+async function saveDoc(doc) {
+  doc.updated = Date.now();
+  await putDoc(doc);
+  pushDoc(doc).catch((e) => console.error('cloud', e));
+}
+async function removeDoc(doc) {
+  await delDoc(doc.id);
+  if (!cloud) return;
+  const { F, docsCol, imgCol } = cloud;
+  F.deleteDoc(F.doc(docsCol, doc.id)).catch(console.error);
+  for (let i = 0; i < (doc.images?.length || 0); i++) F.deleteDoc(F.doc(imgCol, `${doc.id}_${i}`)).catch(console.error);
+}
+
+let queue = Promise.resolve();
+export function connectDocsCloud(store) {
+  const { F, family } = store;
+  const docsCol = F.collection(family, 'docs');
+  const imgCol = F.collection(family, 'docImages');
+  cloud = { F, docsCol, imgCol };
+  const flag = 'docs-migrated';
+  F.onSnapshot(docsCol, (snap) => {
+    const fromServer = !snap.metadata.fromCache;
+    if (!fromServer && !localStorage.getItem(flag)) return;
+    const remote = snap.docs.map((d) => d.data());
+    queue = queue.then(async () => {
+      const local = await allDocs();
+      const lmap = new Map(local.map((d) => [d.id, d]));
+      let changed = false;
+      for (const m of remote) {
+        const l = lmap.get(m.id);
+        if (!l) {
+          try {
+            const images = [];
+            for (let i = 0; i < m.pages; i++) {
+              const s = await F.getDoc(F.doc(imgCol, `${m.id}_${i}`));
+              if (!s.exists()) throw new Error('photo not uploaded yet');
+              images.push(b64ToBlob(s.data().data));
+            }
+            await putDoc({ ...m, images, cloud: true });
+            changed = true;
+          } catch (e) { console.warn('docs: will retry', e); }
+        } else if ((m.updated || 0) > (l.updated || 0)) {
+          await putDoc({ ...l, ...m, images: l.images, cloud: true });
+          changed = true;
+        }
+      }
+      if (fromServer) {
+        const ids = new Set(remote.map((m) => m.id));
+        for (const l of local) {
+          if (ids.has(l.id)) continue;
+          if (l.cloud) { await delDoc(l.id); changed = true; } // deleted on another phone
+          else pushDoc(l).catch(console.error); // saved only here so far: share it
+        }
+        localStorage.setItem(flag, '1');
+      }
+      if (changed && ctx?.isActive()) ctx.rerender();
+    }).catch(console.error);
+  }, console.error);
+}
+
 // Shrink a photo so many summaries fit on the phone.
 async function compress(file) {
   const bmp = await createImageBitmap(file);
@@ -141,7 +240,7 @@ async function runOcr(doc) {
     doc.ocr = 'failed';
   }
   running.delete(doc.id);
-  await putDoc(doc);
+  await saveDoc(doc);
   if (ctx?.isActive()) ctx.rerender();
 }
 
@@ -173,7 +272,7 @@ export function initDocs(c) {
         title: dlg.querySelector('[name=docTitle]').value.trim(),
         date: dlg.querySelector('[name=docDate]').value || ymd(new Date()),
       };
-      await putDoc(doc);
+      await saveDoc(doc);
       dlg.close();
       ctx.toast('הסיכום נשמר. סורק את הטקסט…');
       ctx.rerender();
@@ -206,14 +305,15 @@ export async function docsAction(act, el) {
   }
   if (act === 'docDel') {
     if (!confirm('למחוק את הסיכום הזה?')) return true;
-    await delDoc(el.dataset.doc);
+    const d = (await allDocs()).find((x) => x.id === el.dataset.doc);
+    if (d) await removeDoc(d);
     ctx.toast('נמחק');
     ctx.rerender();
     return true;
   }
   if (act === 'docRescan') {
     const d = (await allDocs()).find((x) => x.id === el.dataset.doc);
-    if (d) { d.ocr = 'pending'; await putDoc(d); ctx.rerender(); runOcr(d); }
+    if (d) { d.ocr = 'pending'; await saveDoc(d); ctx.rerender(); runOcr(d); }
     return true;
   }
   return false;

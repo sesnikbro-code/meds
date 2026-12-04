@@ -1,7 +1,7 @@
-import { FIREBASE_CONFIG } from './config.js';
-import { createLocalStore, createFirebaseStore } from './store.js';
-import { initDocs, renderDocs, docsAction } from './docs.js?v=3.0';
-import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors } from './doctors.js?v=3.0';
+import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
+import { createLocalStore, createFirebaseStore } from './store.js?v=3.1';
+import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=3.1';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud } from './doctors.js?v=3.1';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '3.0'; // also update ?v= in index.html
+const APP_VERSION = '3.1'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -88,7 +88,7 @@ function syncBanner() {
   if (sync.status === 'err') return `<div class="sync err"><i class="ti ti-alert-triangle"></i> ${esc(sync.msg || 'בעיה בסנכרון')}</div>`;
   if (sync.status === 'connecting') return `<div class="sync"><i class="ti ti-loader-2"></i> מתחבר…</div>`;
   if (!navigator.onLine) return `<div class="sync off"><i class="ti ti-wifi-off"></i> אין אינטרנט · הסימונים יסונכרנו כשיחזור</div>`;
-  return `<div class="sync"><i class="ti ti-refresh"></i> מסונכרן עם הטלפון השני</div>`;
+  return `<div class="sync"><i class="ti ti-cloud-check"></i> מסונכרן עם כל המשפחה</div>`;
 }
 
 function emptyState() {
@@ -101,7 +101,7 @@ function renderToday() {
   const date = ymd(d);
   const label = dayOffset === 0 ? 'היום' : dayOffset === -1 ? 'אתמול' : dayOffset === 1 ? 'מחר'
     : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
-  let html = sync.mode === 'local' ? '' : syncBanner();
+  let html = sync.mode === 'local' || (sync.status === 'ok' && navigator.onLine) ? '' : syncBanner();
   if (dayOffset === 0) html += upcomingBanner();
   if ('Notification' in window && Notification.permission !== 'granted') {
     html += Notification.permission === 'denied'
@@ -240,21 +240,8 @@ function renderProgress() {
 function renderSettings() {
   const code = LS.get('familyCode', '');
   const notif = !('Notification' in window) ? 'unsupported' : Notification.permission;
-  let syncHtml;
-  if (!FIREBASE_CONFIG) {
-    syncHtml = `<p>הסנכרון עוד לא מוגדר. כרגע הנתונים נשמרים רק בטלפון הזה.</p>
-      <p>כדי לחבר טלפון שני צריך להגדיר Firebase (חינם), לפי ההוראות בקובץ README.</p>`;
-  } else {
-    const link = `${location.origin}${location.pathname}#join=${encodeURIComponent(code)}`;
-    syncHtml = `<p>שני הטלפונים צריכים את אותו קוד משפחה. פתח את הקישור הזה בטלפון השני, או הקלד בו את הקוד.</p>
-      <div class="code">${esc(code)}</div>
-      <div class="btn-row">
-        <button class="primary" data-act="share" data-link="${esc(link)}"><i class="ti ti-share"></i> שלח קישור לטלפון השני</button>
-        <button class="secondary" data-act="joinCode">יש לי קוד מהטלפון השני</button>
-      </div>`;
-  }
   main.innerHTML = `<div class="settings">
-    <h2>חיבור טלפון שני</h2><div class="card">${syncBanner()}${syncHtml}</div>
+    <h2>שיתוף עם המשפחה</h2><div class="card">${syncBanner()}<p>${FIREBASE_CONFIG ? 'כל הטלפונים שנכנסו לאפליקציה רואים את אותם נתונים: תרופות, סימונים, רופאים וסיכומים.' : 'הנתונים נשמרים רק בטלפון הזה.'}</p></div>
     <h2>שם הטלפון הזה</h2><div class="card">
       <p>יופיע ליד כל סימון, כדי שתדע מאיזה טלפון סימנו.</p>
       <input id="devName" maxlength="20" placeholder="הטלפון של אבא" value="${esc(deviceName())}">
@@ -587,17 +574,6 @@ function joinFamily(code) {
 }
 
 async function start() {
-  const m = location.hash.match(/join=([^&]+)/);
-  if (m && FIREBASE_CONFIG) {
-    const code = decodeURIComponent(m[1]).toUpperCase();
-    const current = LS.get('familyCode', '');
-    history.replaceState(null, '', location.pathname);
-    if (code !== current && (!current || confirm('לחבר את הטלפון הזה לקוד המשפחה מהקישור?'))) {
-      LS.set('familyCode', code);
-      LS.set('migrated', true);
-    }
-  }
-
   const sm = location.hash.match(/snooze=([^&]+)/);
   if (sm) { history.replaceState(null, '', location.pathname); setTimeout(() => snooze(decodeURIComponent(sm[1]).split(',')), 500); }
   navigator.serviceWorker?.addEventListener('message', (e) => {
@@ -618,11 +594,13 @@ async function start() {
 
   const local = createLocalStore(onData);
   if (FIREBASE_CONFIG) {
-    if (!LS.get('familyCode', '')) LS.set('familyCode', newFamilyCode());
+    LS.set('familyCode', FAMILY_CODE);
     sync = { mode: 'cloud', status: 'connecting', msg: '' };
     render();
     try {
-      store = await createFirebaseStore(FIREBASE_CONFIG, LS.get('familyCode'), onData, onSync, local);
+      store = await createFirebaseStore(FIREBASE_CONFIG, FAMILY_CODE, onData, onSync, local);
+      connectDoctorsCloud(store);
+      connectDocsCloud(store);
     } catch (e) {
       console.error(e);
       sync = { mode: 'cloud', status: 'err', msg: 'לא הצלחתי להתחבר לסנכרון. הנתונים נשמרים בטלפון בינתיים.' };
