@@ -1,5 +1,5 @@
 // Service worker: lets the app open without internet and shows reminders.
-const CACHE = 'meds-v8'; // bump together with APP_VERSION in app.js
+const CACHE = 'meds-v9'; // bump together with APP_VERSION in app.js
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'config.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -17,7 +17,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     // App files: try the network first (to get updates), fall back to the saved copy.
-    e.respondWith(fetch(req).then((res) => {
+    // cache: 'no-cache' skips the browser's 10-minute HTTP cache, so a new version shows up right away.
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(req, copy));
       return res;
