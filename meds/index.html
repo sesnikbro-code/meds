@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FBF4F7">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=2.7">
+  <link rel="manifest" href="manifest.json?v=2.8">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=2.7">
+  <link rel="stylesheet" href="style.css?v=2.8">
 </head>
 <body class="locked">
   <header class="top">
@@ -26,6 +26,7 @@
     <button data-view="today" type="button"><i class="ti ti-list-check"></i><span>היום</span></button>
     <button data-view="progress" type="button"><i class="ti ti-chart-bar"></i><span>התקדמות</span></button>
     <button data-view="meds" type="button"><i class="ti ti-stethoscope"></i><span>טיפול</span></button>
+    <button data-view="docs" type="button"><i class="ti ti-file-description"></i><span>סיכומים</span></button>
   </nav>
 
   <dialog id="medDialog">
@@ -104,6 +105,28 @@
     </div>
   </dialog>
 
+  <input type="file" id="docFiles" accept="image/*" multiple hidden>
+  <dialog id="docDialog">
+    <form id="docForm" class="doc-form">
+      <h2>סיכום רופא חדש</h2>
+      <p class="sub" id="docCount"></p>
+      <label>כותרת (לא חובה)
+        <input name="docTitle" maxlength="60" placeholder="שחרור מהדסה / ד״ר אבו ארמילה">
+      </label>
+      <label>תאריך הסיכום
+        <input name="docDate" type="date">
+      </label>
+      <div class="dialog-actions">
+        <button type="submit" class="primary" id="docSave">שמור</button>
+        <button type="button" class="ghost" id="docCancel">ביטול</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="imgView" class="img-view">
+    <img id="imgFull" alt="סיכום רופא">
+    <button type="button" class="primary" id="imgClose">סגור</button>
+  </dialog>
+
   <div class="toast" id="toast" role="status"></div>
 
   <div class="lock" id="lock" hidden>
@@ -118,6 +141,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=2.7"></script>
+  <script type="module" src="app.js?v=2.8"></script>
 </body>
 </html>

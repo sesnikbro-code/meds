@@ -210,3 +210,13 @@ body.locked > :not(.lock):not(.toast) { visibility: hidden; }
 .instr-text { white-space: pre-wrap; background: var(--tint); border-radius: 10px; padding: 8px 10px; margin-top: 4px; font-size: 14px; }
 .instr-by { color: var(--muted); font-size: 13px; margin-top: 3px; }
 textarea { font: inherit; resize: vertical; }
+.doc-search { margin-bottom: 12px; }
+.doc-card { padding: 14px; }
+.doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.thumbs { display: flex; gap: 8px; overflow-x: auto; margin: 10px 0 6px; }
+.thumbs img { height: 110px; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; flex: none; }
+.doc-form { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.doc-form h2 { margin: 0; font-size: 20px; }
+.img-view { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; background: #000; padding: 10px; }
+.img-view[open] { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.img-view img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; touch-action: pinch-zoom; }

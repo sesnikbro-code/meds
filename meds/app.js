@@ -1,5 +1,6 @@
 import { FIREBASE_CONFIG } from './config.js';
 import { createLocalStore, createFirebaseStore } from './store.js';
+import { initDocs, renderDocs, docsAction } from './docs.js?v=2.8';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -31,7 +32,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '2.7'; // also update ?v= in index.html
+const APP_VERSION = '2.8'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
@@ -69,13 +70,13 @@ const main = $('#main');
 
 function render() {
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-  $('#fab').style.display = view === 'settings' ? 'none' : '';
-  const titles = { today: 'היום', progress: 'התקדמות', meds: 'טיפול', settings: 'הגדרות' };
+  $('#fab').style.display = view === 'settings' || view === 'docs' ? 'none' : '';
+  const titles = { today: 'היום', progress: 'התקדמות', meds: 'טיפול', docs: 'סיכומי רופא', settings: 'הגדרות' };
   $('#title').textContent = titles[view];
   $('#topActions').innerHTML = view === 'settings'
     ? `<button class="icon-btn" data-act="back" aria-label="חזרה"><i class="ti ti-arrow-right"></i></button>`
     : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`;
-  ({ today: renderToday, progress: renderProgress, meds: renderMeds, settings: renderSettings })[view]();
+  ({ today: renderToday, progress: renderProgress, meds: renderMeds, docs: renderDocs, settings: renderSettings })[view]();
 }
 
 function syncBanner() {
@@ -301,6 +302,7 @@ document.addEventListener('click', async (ev) => {
   if (!el) return;
   if (el.matches('.nav button')) { view = el.dataset.view; dayOffset = 0; render(); window.scrollTo(0, 0); return; }
   const act = el.dataset.act;
+  if (act?.startsWith('doc') && await docsAction(act, el)) return;
   if (act === 'settings') { view = 'settings'; render(); }
   else if (act === 'back') { view = 'today'; render(); }
   else if (act === 'day') { dayOffset += Number(el.dataset.d); render(); }
@@ -557,6 +559,8 @@ $('#lockForm').addEventListener('submit', async (ev) => {
   toast(`ברוך הבא, ${user}`);
   render();
 });
+
+initDocs({ main, toast: (m) => toast(m), isActive: () => view === 'docs', rerender: () => { if (view === 'docs') render(); } });
 
 // ---------- startup ----------
 function newFamilyCode() {

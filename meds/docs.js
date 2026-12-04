@@ -1,0 +1,188 @@
+// Doctor summaries: photos of discharge letters / doctor summaries, saved on this phone (IndexedDB),
+// with text read from the photos (OCR, Hebrew + English) so they can be searched.
+
+const DB_NAME = 'meds-docs';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dmy = (s) => (s ? s.split('-').reverse().join('.') : '');
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+function openDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('docs', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function tx(mode, fn) {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const t = db.transaction('docs', mode);
+    const req = fn(t.objectStore('docs'));
+    t.oncomplete = () => res(req?.result);
+    t.onerror = () => rej(t.error);
+  });
+}
+const allDocs = () => tx('readonly', (st) => st.getAll());
+const putDoc = (d) => tx('readwrite', (st) => st.put(d));
+const delDoc = (id) => tx('readwrite', (st) => st.delete(id));
+
+// Shrink a photo so many summaries fit on the phone.
+async function compress(file) {
+  const bmp = await createImageBitmap(file);
+  const max = 1800;
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob((b) => res(b || file), 'image/jpeg', 0.82));
+}
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
+
+let ctx = null; // { main, toast, isActive, rerender }
+let urls = [];
+let query = '';
+const running = new Set();
+
+async function runOcr(doc) {
+  if (running.has(doc.id)) return;
+  running.add(doc.id);
+  try {
+    if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+    const worker = await window.Tesseract.createWorker('heb+eng');
+    let text = '';
+    for (const img of doc.images) text += (await worker.recognize(img)).data.text + '\n';
+    await worker.terminate();
+    doc.text = text.trim();
+    doc.ocr = 'done';
+  } catch (e) {
+    console.error('OCR', e);
+    doc.ocr = 'failed';
+  }
+  running.delete(doc.id);
+  await putDoc(doc);
+  if (ctx?.isActive()) ctx.rerender();
+}
+
+export function initDocs(c) {
+  ctx = c;
+  const dlg = document.querySelector('#docDialog');
+  const input = document.querySelector('#docFiles');
+  let files = [];
+
+  input.addEventListener('change', () => {
+    files = [...input.files];
+    input.value = '';
+    if (!files.length) return;
+    dlg.querySelector('[name=docTitle]').value = '';
+    dlg.querySelector('[name=docDate]').value = ymd(new Date());
+    dlg.querySelector('#docCount').textContent = `${files.length} ${files.length === 1 ? 'תמונה' : 'תמונות'}`;
+    dlg.showModal();
+  });
+  document.querySelector('#docCancel').onclick = () => dlg.close();
+  document.querySelector('#docForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = document.querySelector('#docSave');
+    btn.disabled = true; btn.textContent = 'שומר…';
+    try {
+      const images = [];
+      for (const f of files) images.push(await compress(f));
+      const doc = {
+        id: uid(), images, text: '', ocr: 'pending', created: Date.now(),
+        title: dlg.querySelector('[name=docTitle]').value.trim(),
+        date: dlg.querySelector('[name=docDate]').value || ymd(new Date()),
+      };
+      await putDoc(doc);
+      dlg.close();
+      ctx.toast('הסיכום נשמר. סורק את הטקסט…');
+      ctx.rerender();
+      runOcr(doc);
+    } catch (e) {
+      console.error(e);
+      ctx.toast('השמירה נכשלה');
+    }
+    btn.disabled = false; btn.textContent = 'שמור';
+  });
+
+  document.querySelector('#imgClose').onclick = () => document.querySelector('#imgView').close();
+
+  // Finish scans that were interrupted (app closed in the middle).
+  allDocs().then((list) => list.filter((d) => d.ocr === 'pending').forEach(runOcr)).catch(() => {});
+}
+
+export async function docsAction(act, el) {
+  if (act === 'docAdd') { document.querySelector('#docFiles').click(); return true; }
+  if (act === 'docView') {
+    const list = await allDocs();
+    const d = list.find((x) => x.id === el.dataset.doc);
+    const img = d?.images[Number(el.dataset.i)];
+    if (!img) return true;
+    const u = URL.createObjectURL(img);
+    urls.push(u);
+    document.querySelector('#imgFull').src = u;
+    document.querySelector('#imgView').showModal();
+    return true;
+  }
+  if (act === 'docDel') {
+    if (!confirm('למחוק את הסיכום הזה?')) return true;
+    await delDoc(el.dataset.doc);
+    ctx.toast('נמחק');
+    ctx.rerender();
+    return true;
+  }
+  if (act === 'docRescan') {
+    const d = (await allDocs()).find((x) => x.id === el.dataset.doc);
+    if (d) { d.ocr = 'pending'; await putDoc(d); ctx.rerender(); runOcr(d); }
+    return true;
+  }
+  return false;
+}
+
+export async function renderDocs() {
+  const { main } = ctx;
+  let list = [];
+  try { list = await allDocs(); } catch (e) { console.error(e); }
+  if (!ctx.isActive()) return;
+  urls.forEach((u) => URL.revokeObjectURL(u));
+  urls = [];
+  list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created - a.created);
+  const q = query.trim().toLowerCase();
+  const shown = q ? list.filter((d) => (d.title + ' ' + d.text).toLowerCase().includes(q)) : list;
+
+  let html = `<button class="primary full-list" data-act="docAdd"><i class="ti ti-camera-plus"></i> הוסף סיכום רופא</button>`;
+  if (list.length) html += `<input id="docSearch" class="doc-search" type="search" placeholder="חיפוש בסיכומים (למשל שם תרופה)" value="${esc(query)}">`;
+  if (!list.length) html += `<div class="empty"><div class="big"><i class="ti ti-file-description"></i></div>
+    <h2>אין עדיין סיכומי רופא</h2><div>צלם או בחר תמונות של הסיכום. המערכת תשמור אותן ותסרוק את הטקסט.</div></div>`;
+  else if (!shown.length) html += `<div class="empty">לא נמצא סיכום עם "${esc(query)}"</div>`;
+
+  for (const d of shown) {
+    const thumbs = d.images.map((img, i) => {
+      const u = URL.createObjectURL(img); urls.push(u);
+      return `<img src="${u}" alt="עמוד ${i + 1}" data-act="docView" data-doc="${esc(d.id)}" data-i="${i}">`;
+    }).join('');
+    const status = d.ocr === 'pending' ? `<div class="sub"><i class="ti ti-loader-2"></i> סורק את הטקסט…</div>`
+      : d.ocr === 'failed' ? `<div class="sub">הסריקה נכשלה (צריך אינטרנט) · <button class="link-btn" data-act="docRescan" data-doc="${esc(d.id)}">סרוק שוב</button></div>`
+      : d.text ? `<details class="instr"><summary><i class="ti ti-file-text"></i> הטקסט מהסריקה</summary><div class="instr-text">${esc(d.text)}</div></details>`
+      : `<div class="sub">לא זוהה טקסט</div>`;
+    html += `<div class="card doc-card">
+      <div class="doc-head"><div><div class="name">${esc(d.title || 'סיכום רופא')}</div><div class="sub">${dmy(d.date)} · ${d.images.length} ${d.images.length === 1 ? 'תמונה' : 'תמונות'}</div></div>
+        <button class="icon-btn" data-act="docDel" data-doc="${esc(d.id)}" aria-label="מחק"><i class="ti ti-trash"></i></button></div>
+      <div class="thumbs">${thumbs}</div>${status}</div>`;
+  }
+  main.innerHTML = html;
+  const s = document.querySelector('#docSearch');
+  if (s) s.addEventListener('input', (e) => {
+    query = e.target.value;
+    const pos = e.target.selectionStart;
+    renderDocs().then(() => { const n = document.querySelector('#docSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+  });
+}
