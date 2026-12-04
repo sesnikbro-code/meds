@@ -1,0 +1,447 @@
+import { FIREBASE_CONFIG } from './config.js';
+import { createLocalStore, createFirebaseStore } from './store.js';
+
+// ---------- helpers ----------
+const $ = (s) => document.querySelector(s);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+};
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const nowHM = () => { const n = new Date(); return `${pad(n.getHours())}:${pad(n.getMinutes())}`; };
+const keyOf = (date, medId, time) => `${date}_${medId}_${time.replace(':', '')}`;
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const num = (n) => String(Math.round(n * 10) / 10);
+
+const FORMS = {
+  tablet: { one: 'טבליה', many: 'טבליות', icon: 'ti-pill' },
+  capsule: { one: 'קפסולה', many: 'קפסולות', icon: 'ti-capsule' },
+  drops: { one: 'טיפה', many: 'טיפות', icon: 'ti-droplet' },
+  injection: { one: 'זריקה', many: 'זריקות', icon: 'ti-vaccine' },
+  liquid: { one: 'מ"ל', many: 'מ"ל', icon: 'ti-bottle' },
+};
+const formOf = (m) => FORMS[m.form] || FORMS.tablet;
+const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`;
+const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+const LOW_STOCK = 5;
+
+// ---------- state ----------
+let S = { meds: {}, log: {} };
+let view = 'today';
+let dayOffset = 0;
+let sync = { mode: 'local', status: 'ok', msg: '' };
+let store;
+let editingId = null;
+
+const deviceName = () => LS.get('deviceName', '');
+
+// ---------- data access ----------
+function activeMeds() {
+  return Object.values(S.meds).filter((m) => m.active !== false)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
+}
+function slotsFor(date) {
+  const out = [];
+  for (const m of activeMeds()) {
+    if (m.start && date < m.start) continue;
+    for (const t of m.times || []) out.push({ time: t, med: m });
+  }
+  out.sort((a, b) => a.time.localeCompare(b.time) || a.med.name.localeCompare(b.med.name, 'he'));
+  return out;
+}
+function isLate(date, time) {
+  const today = ymd(new Date());
+  return date < today || (date === today && time <= nowHM());
+}
+
+// ---------- rendering ----------
+const main = $('#main');
+
+function render() {
+  document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  $('#fab').style.display = view === 'settings' ? 'none' : '';
+  const titles = { today: 'היום', progress: 'התקדמות', meds: 'טיפול', settings: 'הגדרות' };
+  $('#title').textContent = titles[view];
+  $('#topActions').innerHTML = view === 'settings'
+    ? `<button class="icon-btn" data-act="back" aria-label="חזרה"><i class="ti ti-arrow-right"></i></button>`
+    : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`;
+  ({ today: renderToday, progress: renderProgress, meds: renderMeds, settings: renderSettings })[view]();
+}
+
+function syncBanner() {
+  if (sync.mode === 'local') {
+    const link = view === 'settings' ? '' : ` · <button class="link-btn" data-act="settings">חיבור טלפון שני</button>`;
+    return `<div class="sync off"><i class="ti ti-device-mobile"></i> שמור רק בטלפון הזה${link}</div>`;
+  }
+  if (sync.status === 'err') return `<div class="sync err"><i class="ti ti-alert-triangle"></i> ${esc(sync.msg || 'בעיה בסנכרון')}</div>`;
+  if (sync.status === 'connecting') return `<div class="sync"><i class="ti ti-loader-2"></i> מתחבר…</div>`;
+  if (!navigator.onLine) return `<div class="sync off"><i class="ti ti-wifi-off"></i> אין אינטרנט · הסימונים יסונכרנו כשיחזור</div>`;
+  return `<div class="sync"><i class="ti ti-refresh"></i> מסונכרן עם הטלפון השני</div>`;
+}
+
+function emptyState() {
+  return `<div class="empty"><div class="big"><i class="ti ti-pill"></i></div>
+    <h2>הוסף את התרופה הראשונה</h2><div>לחץ על "הוסף" למטה, הכנס שם, שעות וכמות.</div></div>`;
+}
+
+function renderToday() {
+  const d = addDays(new Date(), dayOffset);
+  const date = ymd(d);
+  const label = dayOffset === 0 ? 'היום' : dayOffset === -1 ? 'אתמול' : dayOffset === 1 ? 'מחר'
+    : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
+  let html = syncBanner();
+  html += `<div class="day-nav">
+    <button class="icon-btn" data-act="day" data-d="-1" aria-label="יום קודם"><i class="ti ti-chevron-right"></i></button>
+    <span class="label">${esc(label)} · ${d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span>
+    <button class="icon-btn" data-act="day" data-d="1" aria-label="יום הבא"><i class="ti ti-chevron-left"></i></button>
+  </div>`;
+  const slots = slotsFor(date);
+  if (!activeMeds().length) { main.innerHTML = html + emptyState(); return; }
+  if (!slots.length) { main.innerHTML = html + `<div class="empty">אין תרופות ביום הזה</div>`; return; }
+
+  const groups = new Map();
+  for (const s of slots) { if (!groups.has(s.time)) groups.set(s.time, []); groups.get(s.time).push(s); }
+  for (const [time, items] of groups) {
+    const pending = items.filter((s) => !S.log[keyOf(date, s.med.id, time)]);
+    const late = pending.length > 0 && isLate(date, time);
+    html += `<div class="time-head ${late ? 'late' : ''}"><span>${time}${late ? ' · עבר הזמן' : ''}</span>
+      ${pending.length > 1 ? `<button data-act="all" data-time="${time}">אשר הכל</button>` : ''}</div>`;
+    html += `<div class="card ${late ? 'late' : ''}">`;
+    for (const { med } of items) {
+      const k = keyOf(date, med.id, time);
+      const e = S.log[k];
+      const at = e?.at ? new Date(e.at) : null;
+      const by = e ? `<div class="taken-by">נלקח${at ? ` ב-${pad(at.getHours())}:${pad(at.getMinutes())}` : ''}${e.by ? ` · סומן ב${esc(e.by)}` : ''}</div>` : '';
+      html += `<div class="dose">
+        <div class="med-ic"><i class="ti ${formOf(med).icon}"></i></div>
+        <div class="info"><div class="name">${esc(med.name)}</div>
+          <div class="sub">${esc(amount(med, med.dose || 1))}${med.note ? ` · ${esc(med.note)}` : ''}</div>${by}</div>
+        <button class="check ${e ? 'done' : late ? 'late' : ''}" data-act="toggle" data-med="${esc(med.id)}" data-time="${time}"
+          aria-label="${e ? 'בטל סימון' : 'סמן שנלקח'}: ${esc(med.name)} ${time}"><i class="ti ti-check"></i></button>
+      </div>`;
+    }
+    html += `</div>`;
+  }
+  main.innerHTML = html;
+}
+
+function renderMeds() {
+  const meds = activeMeds();
+  if (!meds.length) { main.innerHTML = emptyState(); return; }
+  main.innerHTML = meds.map((m) => {
+    const times = (m.times || []).slice().sort();
+    const freq = times.length === 1 ? 'יומי' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
+    let pill = '';
+    if (m.stock != null) {
+      const daysLeft = times.length ? Math.floor(m.stock / ((m.dose || 1) * times.length)) : null;
+      const cls = m.stock <= 0 ? 'out' : (daysLeft != null && daysLeft <= LOW_STOCK) ? 'warn' : '';
+      const extra = m.stock <= 0 ? ' · נגמר!' : cls ? ` · מספיק ל-${daysLeft} ימים, הגיע הזמן לחדש` : '';
+      pill = `<span class="pill ${cls}">נותרו ${esc(amount(m, Math.max(0, m.stock)))}${extra}</span>`;
+    }
+    return `<div class="card med-card" data-act="edit" data-med="${esc(m.id)}" role="button" tabindex="0">
+      <div class="head"><div class="med-ic"><i class="ti ${formOf(m).icon}"></i></div>
+        <div><div class="name">${esc(m.name)}</div>
+        <div class="sub">${freq} · ${times.join(', ')} · ${esc(amount(m, m.dose || 1))}${m.note ? ` · ${esc(m.note)}` : ''}</div></div></div>
+      ${pill}</div>`;
+  }).join('');
+}
+
+function renderProgress() {
+  const meds = activeMeds();
+  if (!meds.length) { main.innerHTML = emptyState(); return; }
+  const today = new Date();
+  const days = [...Array(7)].map((_, i) => addDays(today, i - 6));
+  let due = 0, taken = 0;
+  let html = `<div class="legend"><span><i class="dot ok"></i>נלקח</span><span><i class="dot bad"></i>פוספס</span><span><i class="dot"></i>עוד לא הגיע</span></div>`;
+  let cards = '';
+  for (const m of meds) {
+    const times = (m.times || []).slice().sort();
+    let rows = `<span></span>` + days.map((d, i) => `<span class="${i === 6 ? 'today-col' : ''}">${DAYS[d.getDay()]}</span>`).join('');
+    for (const t of times) {
+      rows += `<span class="slot">${t}</span>`;
+      for (const d of days) {
+        const date = ymd(d);
+        let cls = '';
+        if (S.log[keyOf(date, m.id, t)]) { cls = 'ok'; taken++; due++; }
+        else if ((!m.start || date >= m.start) && isLate(date, t)) { cls = 'bad'; due++; }
+        rows += `<span><i class="dot ${cls}" title="${date} ${t}"></i></span>`;
+      }
+    }
+    cards += `<div class="card" style="padding:14px"><div class="head" style="display:flex;gap:10px;align-items:center">
+      <div class="med-ic"><i class="ti ${formOf(m).icon}"></i></div><div><div class="name">${esc(m.name)}</div><div class="sub">7 הימים האחרונים</div></div></div>
+      <div class="week">${rows}</div></div>`;
+  }
+  const pct = due ? Math.round((taken / due) * 100) : null;
+  html += `<div class="card score" style="padding:14px"><div class="sub">התמדה ב-7 הימים האחרונים</div><b>${pct == null ? '—' : pct + '%'}</b>
+    <div class="sub">${taken} מתוך ${due} מנות שהגיע זמנן</div></div>` + cards;
+  main.innerHTML = html;
+}
+
+function renderSettings() {
+  const code = LS.get('familyCode', '');
+  const notif = !('Notification' in window) ? 'unsupported' : Notification.permission;
+  let syncHtml;
+  if (!FIREBASE_CONFIG) {
+    syncHtml = `<p>הסנכרון עוד לא מוגדר. כרגע הנתונים נשמרים רק בטלפון הזה.</p>
+      <p>כדי לחבר טלפון שני צריך להגדיר Firebase (חינם), לפי ההוראות בקובץ README.</p>`;
+  } else {
+    const link = `${location.origin}${location.pathname}#join=${encodeURIComponent(code)}`;
+    syncHtml = `<p>שני הטלפונים צריכים את אותו קוד משפחה. פתח את הקישור הזה בטלפון השני, או הקלד בו את הקוד.</p>
+      <div class="code">${esc(code)}</div>
+      <div class="btn-row">
+        <button class="primary" data-act="share" data-link="${esc(link)}"><i class="ti ti-share"></i> שלח קישור לטלפון השני</button>
+        <button class="secondary" data-act="joinCode">יש לי קוד מהטלפון השני</button>
+      </div>`;
+  }
+  main.innerHTML = `<div class="settings">
+    <h2>חיבור טלפון שני</h2><div class="card">${syncBanner()}${syncHtml}</div>
+    <h2>שם הטלפון הזה</h2><div class="card">
+      <p>יופיע ליד כל סימון, כדי שתדע מאיזה טלפון סימנו.</p>
+      <input id="devName" maxlength="20" placeholder="הטלפון של אבא" value="${esc(deviceName())}">
+    </div>
+    <h2>תזכורות</h2><div class="card">
+      ${notif === 'unsupported' ? `<p>הדפדפן הזה לא תומך בהתראות. פתח את האפליקציה בכרום.</p>`
+      : notif === 'granted' ? `<p>ההתראות פעילות. תקבל התראה בשעת כל תרופה כשהאפליקציה פתוחה או ברקע.</p>
+        <p>כדי שההתראות יגיעו גם כשהטלפון נעול, כדאי לבטל לאפליקציה את חיסכון הסוללה בהגדרות הטלפון.</p>
+        <button class="secondary" data-act="testNotif"><i class="ti ti-bell"></i> שלח התראת בדיקה</button>`
+      : notif === 'denied' ? `<p>ההתראות חסומות. אפשר להפעיל אותן בהגדרות האתר בכרום (לחיצה על המנעול ליד הכתובת).</p>`
+      : `<p>אשר התראות כדי לקבל תזכורת בשעת כל תרופה.</p>
+        <button class="primary" data-act="askNotif"><i class="ti ti-bell"></i> הפעל תזכורות</button>`}
+    </div>
+    <h2>גיבוי</h2><div class="card">
+      <p>שמירת כל הנתונים לקובץ, למקרה הצורך.</p>
+      <button class="secondary" data-act="export"><i class="ti ti-download"></i> הורד גיבוי</button>
+    </div>
+  </div>`;
+  $('#devName').addEventListener('change', (e) => { LS.set('deviceName', e.target.value.trim()); toast('נשמר'); });
+}
+
+// ---------- actions ----------
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function selectedDate() { return ymd(addDays(new Date(), dayOffset)); }
+
+async function toggleDose(medId, time, forceOn = false) {
+  const med = S.meds[medId];
+  if (!med) return;
+  const date = selectedDate();
+  const k = keyOf(date, medId, time);
+  const on = forceOn || !S.log[k];
+  if (!on && !S.log[k]) return;
+  if (on && S.log[k]) return;
+  const entry = on ? { date, medId, time, at: Date.now(), by: deviceName() || '' } : null;
+  try { await store.setTaken(k, entry, med); } catch (e) { console.error(e); toast('השמירה נכשלה, נסה שוב'); }
+  if (on && med.stock != null && med.stock - (med.dose || 1) <= 0) toast(`${med.name}: נגמרו, צריך לחדש`);
+}
+
+document.addEventListener('click', async (ev) => {
+  const el = ev.target.closest('[data-act], .nav button');
+  if (!el) return;
+  if (el.matches('.nav button')) { view = el.dataset.view; dayOffset = 0; render(); window.scrollTo(0, 0); return; }
+  const act = el.dataset.act;
+  if (act === 'settings') { view = 'settings'; render(); }
+  else if (act === 'back') { view = 'today'; render(); }
+  else if (act === 'day') { dayOffset += Number(el.dataset.d); render(); }
+  else if (act === 'toggle') { toggleDose(el.dataset.med, el.dataset.time); }
+  else if (act === 'all') {
+    for (const s of slotsFor(selectedDate()).filter((s) => s.time === el.dataset.time)) await toggleDose(s.med.id, s.time, true);
+  }
+  else if (act === 'edit') openMed(el.dataset.med);
+  else if (act === 'share') shareLink(el.dataset.link);
+  else if (act === 'joinCode') {
+    const c = prompt('הקלד את קוד המשפחה מהטלפון השני:');
+    if (c && c.trim()) joinFamily(c.trim());
+  }
+  else if (act === 'askNotif') { await Notification.requestPermission(); render(); checkReminders(); }
+  else if (act === 'testNotif') notify('בדיקה', 'כך תיראה התזכורת לתרופה', 'test');
+  else if (act === 'export') exportData();
+});
+
+async function shareLink(link) {
+  try {
+    if (navigator.share) await navigator.share({ title: 'התרופות שלי', text: 'פתח את הקישור כדי לחבר את הטלפון:', url: link });
+    else { await navigator.clipboard.writeText(link); toast('הקישור הועתק'); }
+  } catch { /* user cancelled */ }
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `meds-backup-${ymd(new Date())}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- medication form ----------
+const dlg = $('#medDialog');
+const form = $('#medForm');
+
+function addTimeInput(value = '') {
+  const wrap = document.createElement('div');
+  wrap.className = 'time-item';
+  wrap.innerHTML = `<input type="time" required value="${esc(value)}" aria-label="שעה"><button type="button" aria-label="הסר שעה"><i class="ti ti-x"></i></button>`;
+  wrap.querySelector('button').onclick = () => { if ($('#timesList').children.length > 1) wrap.remove(); };
+  $('#timesList').appendChild(wrap);
+}
+
+function openMed(id = null) {
+  editingId = id;
+  const m = id ? S.meds[id] : null;
+  form.reset();
+  $('#formError').textContent = '';
+  $('#medDialogTitle').textContent = m ? 'עריכת תרופה' : 'תרופה חדשה';
+  $('#deleteMed').style.display = m ? '' : 'none';
+  form.name.value = m?.name || '';
+  form.form.value = m?.form || 'tablet';
+  form.dose.value = m?.dose ?? 1;
+  form.stock.value = m?.stock ?? '';
+  form.note.value = m?.note || '';
+  $('#timesList').innerHTML = '';
+  (m?.times?.length ? m.times.slice().sort() : ['08:00']).forEach(addTimeInput);
+  dlg.showModal();
+}
+
+$('#addTime').onclick = () => addTimeInput('');
+$('#cancelMed').onclick = () => dlg.close();
+$('#fab').onclick = () => openMed();
+form.addEventListener('input', () => { $('#formError').textContent = ''; });
+
+form.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const name = form.name.value.trim();
+  const times = [...$('#timesList').querySelectorAll('input')].map((i) => i.value).filter(Boolean);
+  const dose = Number(form.dose.value);
+  const stockRaw = form.stock.value.trim();
+  if (!name) return ($('#formError').textContent = 'הכנס שם תרופה');
+  if (!times.length) return ($('#formError').textContent = 'הוסף לפחות שעה אחת');
+  if (new Set(times).size !== times.length) return ($('#formError').textContent = 'יש שעה שמופיעה פעמיים');
+  if (!(dose > 0)) return ($('#formError').textContent = 'הכמות בכל פעם צריכה להיות גדולה מאפס');
+  const old = editingId ? S.meds[editingId] : null;
+  const med = {
+    id: editingId || uid(),
+    name, form: form.form.value, dose,
+    times: times.sort(),
+    stock: stockRaw === '' ? null : Math.max(0, Number(stockRaw)),
+    note: form.note.value.trim(),
+    start: old?.start || ymd(new Date()),
+    active: true,
+  };
+  try { await store.saveMed(med); dlg.close(); toast(old ? 'התרופה עודכנה' : 'התרופה נוספה'); }
+  catch (e) { console.error(e); $('#formError').textContent = 'השמירה נכשלה. בדוק חיבור לאינטרנט ונסה שוב.'; }
+});
+
+$('#deleteMed').onclick = async () => {
+  const m = S.meds[editingId];
+  if (!m || !confirm(`למחוק את ${m.name}? ההיסטוריה שלה תימחק מהתצוגה.`)) return;
+  try { await store.deleteMed(m.id); dlg.close(); toast('התרופה נמחקה'); }
+  catch (e) { console.error(e); toast('המחיקה נכשלה'); }
+};
+
+// ---------- reminders ----------
+async function notify(title, body, tag) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [200, 100, 200], requireInteraction: true, lang: 'he', dir: 'rtl' };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) return reg.showNotification(title, opts);
+  } catch { /* fall through */ }
+  new Notification(title, opts);
+}
+
+function checkReminders() {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const now = new Date();
+  const today = ymd(now);
+  const hm = nowHM();
+  const sent = LS.get('notified', {});
+  const due = new Map();
+  for (const { time, med } of slotsFor(today)) {
+    if (time > hm) continue;
+    const [h, m] = time.split(':').map(Number);
+    const minsLate = (now - new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m)) / 60000;
+    if (minsLate > 90) continue;
+    const k = keyOf(today, med.id, time);
+    if (S.log[k] || sent[k]) continue;
+    sent[k] = Date.now();
+    if (!due.has(time)) due.set(time, []);
+    due.get(time).push(med);
+  }
+  for (const [time, meds] of due) {
+    notify(`הגיע הזמן לתרופות (${time})`, meds.map((m) => `${m.name} – ${amount(m, m.dose || 1)}`).join('\n'), `meds-${today}-${time}`);
+  }
+  const cutoff = Date.now() - 3 * 864e5;
+  for (const k of Object.keys(sent)) if (sent[k] < cutoff) delete sent[k];
+  LS.set('notified', sent);
+}
+
+// ---------- startup ----------
+function newFamilyCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const a = crypto.getRandomValues(new Uint8Array(12));
+  const s = [...a].map((b) => chars[b % chars.length]).join('');
+  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+}
+
+function joinFamily(code) {
+  code = code.toUpperCase().replace(/\s/g, '');
+  if (!/^[A-Z0-9-]{8,40}$/.test(code)) { toast('הקוד לא תקין'); return; }
+  if (code === LS.get('familyCode', '')) { toast('הטלפון כבר מחובר לקוד הזה'); return; }
+  LS.set('familyCode', code);
+  LS.set('migrated', true); // joining an existing family: don't push this phone's local data
+  location.hash = '';
+  location.reload();
+}
+
+async function start() {
+  const m = location.hash.match(/join=([^&]+)/);
+  if (m && FIREBASE_CONFIG) {
+    const code = decodeURIComponent(m[1]).toUpperCase();
+    const current = LS.get('familyCode', '');
+    history.replaceState(null, '', location.pathname);
+    if (code !== current && (!current || confirm('לחבר את הטלפון הזה לקוד המשפחה מהקישור?'))) {
+      LS.set('familyCode', code);
+      LS.set('migrated', true);
+    }
+  }
+
+  const onData = (data) => { S = data; render(); checkReminders(); };
+  const onSync = (s) => { sync = { ...sync, ...s }; render(); };
+
+  const local = createLocalStore(onData);
+  if (FIREBASE_CONFIG) {
+    if (!LS.get('familyCode', '')) LS.set('familyCode', newFamilyCode());
+    sync = { mode: 'cloud', status: 'connecting', msg: '' };
+    render();
+    try {
+      store = await createFirebaseStore(FIREBASE_CONFIG, LS.get('familyCode'), onData, onSync, local);
+    } catch (e) {
+      console.error(e);
+      sync = { mode: 'cloud', status: 'err', msg: 'לא הצלחתי להתחבר לסנכרון. הנתונים נשמרים בטלפון בינתיים.' };
+      store = local;
+      local.emit();
+    }
+  } else {
+    store = local;
+    local.emit();
+  }
+
+  setInterval(() => { checkReminders(); if (view === 'today') render(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkReminders(); } });
+  window.addEventListener('online', render);
+  window.addEventListener('offline', render);
+}
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+}
+start();

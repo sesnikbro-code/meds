@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only signed-in app users (anonymous sign-in) can read/write,
+    // and only inside a family. The family code (12 random characters) acts as the shared secret.
+    match /families/{code}/{document=**} {
+      allow read, write: if request.auth != null && code.size() >= 12;
+    }
+  }
+}
