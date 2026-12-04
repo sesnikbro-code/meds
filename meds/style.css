@@ -56,6 +56,7 @@ main { padding: 0 14px; max-width: 640px; margin: 0 auto; }
   margin: 18px 6px 6px; font-weight: 600; font-size: 15px;
 }
 .time-head.late { color: var(--bad-dark); }
+.time-head .head-btns { display: flex; gap: 4px; align-items: center; }
 .time-head button { background: none; border: 0; color: var(--accent); font-size: 14px; padding: 4px 6px; }
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: 16px;

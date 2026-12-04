@@ -14,6 +14,7 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const nowHM = () => { const n = new Date(); return `${pad(n.getHours())}:${pad(n.getMinutes())}`; };
 const keyOf = (date, medId, time) => `${date}_${medId}_${time.replace(':', '')}`;
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const hmOf = (ts) => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const num = (n) => String(Math.round(n * 10) / 10);
 
 const FORMS = {
@@ -27,6 +28,7 @@ const formOf = (m) => FORMS[m.form] || FORMS.tablet;
 const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`;
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
+const SNOOZE_MIN = 10;
 
 // ---------- state ----------
 let S = { meds: {}, log: {} };
@@ -107,8 +109,13 @@ function renderToday() {
   for (const [time, items] of groups) {
     const pending = items.filter((s) => !S.log[keyOf(date, s.med.id, time)]);
     const late = pending.length > 0 && isLate(date, time);
-    html += `<div class="time-head ${late ? 'late' : ''}"><span>${time}${late ? ' · עבר הזמן' : ''}</span>
-      ${pending.length > 1 ? `<button data-act="all" data-time="${time}">אשר הכל</button>` : ''}</div>`;
+    const snz = LS.get('snoozed', {});
+    const until = Math.max(0, ...pending.map((s) => snz[keyOf(date, s.med.id, time)] || 0));
+    const snoozedNow = until > Date.now();
+    const canSnooze = late && date === ymd(new Date());
+    html += `<div class="time-head ${late ? 'late' : ''}"><span>${time}${snoozedNow ? ` · נדחה עד ${hmOf(until)}` : late ? ' · עבר הזמן' : ''}</span>
+      <span class="head-btns">${canSnooze ? `<button data-act="snooze" data-time="${time}"><i class="ti ti-clock-pause"></i> דחה ${SNOOZE_MIN} דק׳</button>` : ''}
+      ${pending.length > 1 ? `<button data-act="all" data-time="${time}">אשר הכל</button>` : ''}</span></div>`;
     html += `<div class="card ${late ? 'late' : ''}">`;
     for (const { med } of items) {
       const k = keyOf(date, med.id, time);
@@ -255,6 +262,11 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'all') {
     for (const s of slotsFor(selectedDate()).filter((s) => s.time === el.dataset.time)) await toggleDose(s.med.id, s.time, true);
   }
+  else if (act === 'snooze') {
+    const today = ymd(new Date());
+    snooze(slotsFor(today).filter((s) => s.time === el.dataset.time && !S.log[keyOf(today, s.med.id, s.time)])
+      .map((s) => keyOf(today, s.med.id, s.time)));
+  }
   else if (act === 'edit') openMed(el.dataset.med);
   else if (act === 'share') shareLink(el.dataset.link);
   else if (act === 'joinCode') {
@@ -348,14 +360,34 @@ $('#deleteMed').onclick = async () => {
 };
 
 // ---------- reminders ----------
-async function notify(title, body, tag) {
+async function notify(title, body, tag, keys = []) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [200, 100, 200], requireInteraction: true, lang: 'he', dir: 'rtl' };
+  const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [200, 100, 200], requireInteraction: true, renotify: true, lang: 'he', dir: 'rtl', data: { keys } };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) return reg.showNotification(title, opts);
+    if (reg) {
+      if (keys.length) opts.actions = [{ action: 'snooze', title: `דחה ${SNOOZE_MIN} דקות` }];
+      return reg.showNotification(title, opts);
+    }
   } catch { /* fall through */ }
   new Notification(title, opts);
+}
+
+// Push the reminder for these doses SNOOZE_MIN minutes later.
+function snooze(keys) {
+  if (!keys?.length) return;
+  const snz = LS.get('snoozed', {});
+  const sent = LS.get('notified', {});
+  const until = Date.now() + SNOOZE_MIN * 60000;
+  for (const k of keys) { snz[k] = until; sent[k] = sent[k] || Date.now(); }
+  LS.set('snoozed', snz);
+  LS.set('notified', sent);
+  navigator.serviceWorker?.getRegistration().then((reg) => reg?.getNotifications().then((list) => {
+    for (const n of list) if ((n.data?.keys || []).some((k) => keys.includes(k))) n.close();
+  })).catch(() => {});
+  toast(`התזכורת נדחתה ל-${hmOf(until)}`);
+  render();
+  setTimeout(checkReminders, SNOOZE_MIN * 60000 + 1000);
 }
 
 function checkReminders() {
@@ -364,21 +396,30 @@ function checkReminders() {
   const today = ymd(now);
   const hm = nowHM();
   const sent = LS.get('notified', {});
+  const snz = LS.get('snoozed', {});
   const due = new Map();
   for (const { time, med } of slotsFor(today)) {
     if (time > hm) continue;
     const [h, m] = time.split(':').map(Number);
     const minsLate = (now - new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m)) / 60000;
-    if (minsLate > 90) continue;
     const k = keyOf(today, med.id, time);
-    if (S.log[k] || sent[k]) continue;
+    if (S.log[k]) { delete snz[k]; continue; }
+    if (snz[k]) {
+      if (snz[k] > Date.now()) continue;
+      delete snz[k]; // snooze is over: remind again
+    } else {
+      if (minsLate > 90 || sent[k]) continue;
+    }
     sent[k] = Date.now();
     if (!due.has(time)) due.set(time, []);
     due.get(time).push(med);
   }
   for (const [time, meds] of due) {
-    notify(`הגיע הזמן לתרופות (${time})`, meds.map((m) => `${m.name} – ${amount(m, m.dose || 1)}`).join('\n'), `meds-${today}-${time}`);
+    notify(`הגיע הזמן לתרופות (${time})`, meds.map((m) => `${m.name} – ${amount(m, m.dose || 1)}`).join('\n'), `meds-${today}-${time}`,
+      meds.map((m) => keyOf(today, m.id, time)));
   }
+  for (const k of Object.keys(snz)) if (!k.startsWith(today)) delete snz[k];
+  LS.set('snoozed', snz);
   const cutoff = Date.now() - 3 * 864e5;
   for (const k of Object.keys(sent)) if (sent[k] < cutoff) delete sent[k];
   LS.set('notified', sent);
@@ -413,6 +454,10 @@ async function start() {
       LS.set('migrated', true);
     }
   }
+
+  const sm = location.hash.match(/snooze=([^&]+)/);
+  if (sm) { history.replaceState(null, '', location.pathname); setTimeout(() => snooze(decodeURIComponent(sm[1]).split(',')), 500); }
+  navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'snooze') snooze(e.data.keys); });
 
   const onData = (data) => { S = data; render(); checkReminders(); };
   const onSync = (s) => { sync = { ...sync, ...s }; render(); };
