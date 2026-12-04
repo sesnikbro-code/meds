@@ -24,13 +24,14 @@ const FORMS = {
   injection: { one: 'זריקה', many: 'זריקות', icon: 'ti-vaccine' },
   liquid: { one: 'מ"ל', many: 'מ"ל', icon: 'ti-bottle' },
   patch: { one: 'מדבקה', many: 'מדבקות', icon: 'ti-bandage' },
+  oxygen: { one: 'ליטר לדקה', many: 'ליטר לדקה', icon: 'ti-lungs' },
 };
 const formOf = (m) => FORMS[m.form] || FORMS.tablet;
 const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`;
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '2.6'; // also update ?v= in index.html
+const APP_VERSION = '2.7'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
