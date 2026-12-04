@@ -181,3 +181,9 @@ body.locked > :not(.lock):not(.toast) { visibility: hidden; }
 .lock-ic { font-size: 44px; color: var(--accent); }
 .dur-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: var(--muted); margin: 6px 0; }
 .dur-row button { border: 1px solid var(--line); background: var(--tint); color: var(--accent-dark); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.sum-title { font-size: 17px; margin: 22px 4px 8px; }
+.summary { padding: 14px; }
+.sum-ok { color: var(--ok); font-weight: 600; margin-top: 8px; }
+.sum-bad { color: var(--bad-dark); font-weight: 600; margin-top: 8px; }
+.missed { margin: 6px 0 0; padding-inline-start: 18px; }
+.missed li { padding: 4px 0; font-size: 15px; }
