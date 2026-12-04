@@ -53,17 +53,89 @@ let urls = [];
 let query = '';
 const running = new Set();
 
+const OCR_VER = 2;
+
+// Prepare a photo for reading: grey, stronger contrast, enlarged if small; dark screens are inverted.
+async function prepForOcr(blob) {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.max(1, Math.min(2.5, 2400 / Math.max(bmp.width, bmp.height)));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const p = img.data;
+  let sum = 0;
+  for (let i = 0; i < p.length; i += 4) { const v = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; p[i] = v; sum += v; }
+  const invert = sum / (p.length / 4) < 110;
+  for (let i = 0; i < p.length; i += 4) {
+    let v = p[i];
+    if (invert) v = 255 - v;
+    v = Math.max(0, Math.min(255, (v - 128) * 1.5 + 140));
+    p[i] = p[i + 1] = p[i + 2] = v;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+// Clean one line of OCR output: drop stray symbols and noise.
+function cleanLine(t) {
+  t = t.replace(/[|\\_=~`^<>{}\[\]©®¢€§¦«»“”„‘’'"₪?!]+/g, ' ')
+    .replace(/[—–]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .split(' ').filter((w) => !/^[^\d]$/.test(w)).join(' ') // lone single letters are noise
+    .replace(/^[\s.,;:\-/()+*]+/, '')
+    .replace(/[\s,;\-/(+*]+$/, '')
+    .trim();
+  return t;
+}
+function usefulLine(t) {
+  const heb = (t.match(/[א-ת]/g) || []).length;
+  const eng = (t.match(/[A-Za-z]/g) || []).length;
+  const dig = (t.match(/\d/g) || []).length;
+  const chars = t.replace(/\s/g, '').length;
+  if (!chars || (heb + eng + dig) / chars < 0.6) return false;
+  if (heb >= 3 || /^[\u05D0-\u05EA]{2,}$/.test(t)) return true;
+  if (/\d{4,}|\d+[-:./]\d+/.test(t)) return true;
+  return /[A-Za-z]{3,}/.test(t) && eng >= 4;
+}
+
+// Turn Tesseract blocks into clean, readable lines (low-confidence words and noise lines are dropped).
+function readableText(data) {
+  const lines = [];
+  for (const b of data.blocks || []) for (const par of b.paragraphs || []) for (const ln of par.lines || []) {
+    if (ln.confidence < 50) continue;
+    const words = (ln.words || []).filter((w) => w.confidence >= 45).map((w) => w.text);
+    const t = cleanLine(words.length ? words.join(' ') : ln.text);
+    if (usefulLine(t)) lines.push(t);
+  }
+  // A label ending with ':' and its value on the next line go together.
+  const out = [];
+  for (const t of lines) {
+    const prev = out[out.length - 1];
+    if (prev && prev.endsWith(':') && !t.includes(':') && t.length < 40) out[out.length - 1] = `${prev} ${t}`;
+    else out.push(t);
+  }
+  return out.join('\n');
+}
+
 async function runOcr(doc) {
   if (running.has(doc.id)) return;
   running.add(doc.id);
   try {
     if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
     const worker = await window.Tesseract.createWorker('heb+eng');
-    let text = '';
-    for (const img of doc.images) text += (await worker.recognize(img)).data.text + '\n';
+    await worker.setParameters({ preserve_interword_spaces: '1' });
+    const parts = [];
+    for (const img of doc.images) {
+      const { data } = await worker.recognize(await prepForOcr(img), {}, { text: true, blocks: true });
+      parts.push(readableText(data) || data.text.trim());
+    }
     await worker.terminate();
-    doc.text = text.trim();
+    doc.text = parts.filter(Boolean).join('\n\n— עמוד הבא —\n\n');
     doc.ocr = 'done';
+    doc.ocrVer = OCR_VER;
   } catch (e) {
     console.error('OCR', e);
     doc.ocr = 'failed';
@@ -116,7 +188,7 @@ export function initDocs(c) {
   document.querySelector('#imgClose').onclick = () => document.querySelector('#imgView').close();
 
   // Finish scans that were interrupted (app closed in the middle).
-  allDocs().then((list) => list.filter((d) => d.ocr === 'pending').forEach(runOcr)).catch(() => {});
+  allDocs().then((list) => list.filter((d) => d.ocr === 'pending' || (d.ocr === 'done' && (d.ocrVer || 1) < OCR_VER)).forEach(runOcr)).catch(() => {});
 }
 
 export async function docsAction(act, el) {
@@ -171,7 +243,8 @@ export async function renderDocs() {
     }).join('');
     const status = d.ocr === 'pending' ? `<div class="sub"><i class="ti ti-loader-2"></i> סורק את הטקסט…</div>`
       : d.ocr === 'failed' ? `<div class="sub">הסריקה נכשלה (צריך אינטרנט) · <button class="link-btn" data-act="docRescan" data-doc="${esc(d.id)}">סרוק שוב</button></div>`
-      : d.text ? `<details class="instr"><summary><i class="ti ti-file-text"></i> הטקסט מהסריקה</summary><div class="instr-text">${esc(d.text)}</div></details>`
+      : d.text ? `<details class="instr"><summary><i class="ti ti-file-text"></i> הטקסט מהסריקה</summary><div class="ocr-text" dir="rtl">${esc(d.text)}</div>
+          <div class="sub">הסריקה אוטומטית ועלולה לטעות. בכל ספק, בדוק בתמונה. · <button class="link-btn" data-act="docRescan" data-doc="${esc(d.id)}">סרוק שוב</button></div></details>`
       : `<div class="sub">לא זוהה טקסט</div>`;
     html += `<div class="card doc-card">
       <div class="doc-head"><div><div class="name">${esc(d.title || 'סיכום רופא')}</div><div class="sub">${dmy(d.date)} · ${d.images.length} ${d.images.length === 1 ? 'תמונה' : 'תמונות'}</div></div>

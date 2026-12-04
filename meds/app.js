@@ -1,7 +1,7 @@
 import { FIREBASE_CONFIG } from './config.js';
 import { createLocalStore, createFirebaseStore } from './store.js';
-import { initDocs, renderDocs, docsAction } from './docs.js?v=2.9';
-import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors } from './doctors.js?v=2.9';
+import { initDocs, renderDocs, docsAction } from './docs.js?v=3.0';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors } from './doctors.js?v=3.0';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '2.9'; // also update ?v= in index.html
+const APP_VERSION = '3.0'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- state ----------
