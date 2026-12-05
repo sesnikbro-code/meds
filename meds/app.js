@@ -3,6 +3,7 @@ import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
 import { initReport, openReport, setSends, shareWeeklyPdf } from './report.js?v=6.6';
+import { initNotes, renderNotes, notesAction, connectNotesCloud } from './notes.js?v=6.7';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock } from './stock.js?v=6.4';
 
 // ---------- helpers ----------
@@ -35,7 +36,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '6.6'; // also update ?v= in index.html
+const APP_VERSION = '6.7'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -243,13 +244,13 @@ const main = $('#main');
 
 function render() {
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-  $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' ? 'none' : '';
-  const titles = { today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
+  $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' || view === 'notes' ? 'none' : '';
+  const titles = { notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
   $('#title').textContent = titles[view];
   $('#topActions').innerHTML = view === 'settings'
     ? `<button class="icon-btn" data-act="back" aria-label="חזרה"><i class="ti ti-arrow-right"></i></button>`
     : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`;
-  ({ today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
+  ({ notes: () => renderNotes(main), today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
 }
 
 function syncBanner() {
@@ -569,6 +570,7 @@ document.addEventListener('click', async (ev) => {
   if (act === 'drOpenView') { openDoctorCard(el.dataset.dr); view = 'meds'; render(); return; }
   if (act?.startsWith('dr') && doctorsAction(act, el)) return;
   if (act?.startsWith('stock') && stockAction(act, el)) return;
+  if (act === 'noteDel') { await notesAction(act, el); return; }
   if (act === 'goStock') { view = 'stock'; render(); return; }
   if (act === 'settings') { view = 'settings'; render(); }
   else if (act === 'back') { view = 'today'; render(); }
@@ -874,6 +876,7 @@ $('#lockForm').addEventListener('submit', async (ev) => {
 });
 
 let sendsCol = null;
+initNotes({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'notes', rerender: () => render() });
 initStock({ deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => remindersOff(), ymd, addDays });
 initReport({ deviceName: () => deviceName(),
   logSend(entry) {
@@ -931,6 +934,7 @@ async function start() {
       store = await createFirebaseStore(FIREBASE_CONFIG, FAMILY_CODE, onData, onSync, local);
       connectDoctorsCloud(store);
       connectDocsCloud(store);
+      connectNotesCloud(store);
       sendsCol = store.F.collection(store.family, 'sends');
       store.F.onSnapshot(sendsCol, (snap) => setSends(snap.docs.map((d) => d.data())), console.error);
     } catch (e) {

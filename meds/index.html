@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F3F6F3">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=6.6">
+  <link rel="manifest" href="manifest.json?v=6.7">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=6.6">
+  <link rel="stylesheet" href="style.css?v=6.7">
 </head>
 <body class="locked">
   <header class="top">
@@ -23,6 +23,7 @@
   <button class="fab" id="fab" type="button"><i class="ti ti-plus"></i> הוסף</button>
 
   <nav class="nav">
+    <button data-view="notes" type="button"><i class="ti ti-message-circle"></i><span>הודעות</span><b class="nav-badge" hidden></b></button>
     <button data-view="today" type="button"><i class="ti ti-list-check"></i><span>היום</span></button>
     <button data-view="progress" type="button"><i class="ti ti-chart-bar"></i><span>התקדמות</span></button>
     <button data-view="meds" type="button"><i class="ti ti-stethoscope"></i><span>טיפול</span></button>
@@ -266,6 +267,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=6.6"></script>
+  <script type="module" src="app.js?v=6.7"></script>
 </body>
 </html>
