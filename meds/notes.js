@@ -38,8 +38,9 @@ function updateBadge() {
   const b = document.querySelector('.nav button[data-view="notes"] .nav-badge');
   if (!b) return;
   const n = unread();
-  b.textContent = n > 9 ? '9+' : String(n);
-  b.hidden = !n;
+  b.textContent = '';
+  b.title = n ? `${n} הודעות חדשות` : '';
+  b.hidden = !n; // red dot until this phone opens the messages
 }
 function markSeen() {
   const last = notes.reduce((m, n) => Math.max(m, n.at || 0), 0);

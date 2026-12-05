@@ -3,7 +3,7 @@ import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
 import { initReport, openReport, setSends, shareWeeklyPdf } from './report.js?v=6.6';
-import { initNotes, renderNotes, notesAction, connectNotesCloud } from './notes.js?v=6.7';
+import { initNotes, renderNotes, notesAction, connectNotesCloud } from './notes.js?v=6.8';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock } from './stock.js?v=6.4';
 
 // ---------- helpers ----------
@@ -36,7 +36,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '6.7'; // also update ?v= in index.html
+const APP_VERSION = '6.8'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
