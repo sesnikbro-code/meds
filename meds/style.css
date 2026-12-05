@@ -268,7 +268,13 @@ textarea { font: inherit; resize: vertical; }
 .upd-time { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
 @keyframes upd-stripes { from { background-position: 0 0; } to { background-position: 28px 0; } }
 html, body { overscroll-behavior-y: contain; }
-.sum-range { position: relative; font-weight: 600; color: var(--accent-dark); margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
-.sum-pct { position: absolute; inset-inline-end: 0; bottom: -8px; font-size: 10px; line-height: 15px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: #FCEBEB; color: var(--bad-dark); }
-.sum-pct.mid { background: var(--warn-bg); color: var(--warn); }
-.sum-pct.good { background: #E7F6EC; color: #1E7A3C; }
+.sum-range { position: relative; font-weight: 600; color: var(--accent-dark); margin-bottom: 8px; padding-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+/* week meter: the thin line under the dates fills from right to left as the week passes */
+.week-meter { position: absolute; inset-inline: 0; bottom: 0; height: 1px; background: var(--line); }
+.week-fill { position: absolute; inset-inline-start: 0; top: 50%; transform: translateY(-50%); height: 3px; border-radius: 3px;
+  background: linear-gradient(to left, #c98aa3, var(--accent)); transition: width 1.2s ease-out; }
+.week-fill::after { content: ''; position: absolute; inset-inline-end: -2px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px;
+  border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px rgba(153,53,86,.18); animation: week-pulse 2.4s ease-in-out infinite; }
+@keyframes week-pulse { 50% { box-shadow: 0 0 0 4px rgba(153,53,86,.08); } }
+.sum-pct { position: absolute; inset-inline-end: 0; bottom: -8px; font-size: 10px; line-height: 15px; font-weight: 700;
+  padding: 0 6px; border-radius: 999px; background: var(--tint); color: var(--accent-dark); border: 1px solid var(--line); }

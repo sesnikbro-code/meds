@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '4.2'; // also update ?v= in index.html
+const APP_VERSION = '4.3'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -312,28 +312,46 @@ function renderToday() {
 }
 
 // Missed doses over the last 7 days (today included, only times that already passed).
+// The current week: Sunday 00:00 to Saturday 23:59.
+function weekBounds(now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+  return { start, end, pct: Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100)) };
+}
+// Keep the week meter moving without redrawing the page.
+setInterval(() => {
+  const el = document.querySelector('.week-fill');
+  if (!el) return;
+  const { pct } = weekBounds();
+  el.style.width = `${pct}%`;
+  const b = document.querySelector('.sum-pct');
+  if (b) b.textContent = `${Math.floor(pct)}%`;
+}, 20000);
+
 function weeklySummary() {
   const today = new Date();
+  const wk = weekBounds(today);
   let due = 0, taken = 0;
   const missed = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = addDays(today, -i);
+  for (let d = new Date(wk.start); ymd(d) <= ymd(today); d = addDays(d, 1)) {
     const date = ymd(d);
     for (const { time, med } of slotsFor(date)) {
       if (!isLate(date, time)) continue;
       due++;
       if (S.log[keyOf(date, med.id, time)]) taken++;
-      else missed.push({ d, date, time, med });
+      else missed.push({ d: new Date(d), date, time, med });
     }
   }
-  const dayName = (d, i) => ymd(d) === ymd(today) ? 'היום' : ymd(d) === ymd(addDays(today, -1)) ? 'אתמול'
+  const dayName = (d) => ymd(d) === ymd(today) ? 'היום' : ymd(d) === ymd(addDays(today, -1)) ? 'אתמול'
     : `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
-  const from = addDays(today, -6);
   const dd = (d) => `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
+  const last = addDays(wk.start, 6);
   let html = `<h2 class="sum-title">סיכום שבועי</h2><div class="card summary">
-    <div class="sum-range"><i class="ti ti-calendar"></i> מ${dd(from)} עד ${dd(today)} (היום)${due ? `<span class="sum-pct ${taken === due ? 'good' : taken / due >= 0.8 ? 'mid' : 'low'}">${Math.round((taken / due) * 100)}%</span>` : ''}</div>`;
+    <div class="sum-range"><i class="ti ti-calendar"></i> מ${dd(wk.start)} עד ${dd(last)}
+      <div class="week-meter" title="כמה מהשבוע עבר"><div class="week-fill" style="width:${wk.pct}%"></div></div>
+      <span class="sum-pct">${Math.floor(wk.pct)}%</span></div>`;
   if (!due) return html + `<div class="sub">עוד אין מנות שהגיע זמנן השבוע</div></div>`;
-  html += `<div class="sub">${taken} מתוך ${due} מנות נלקחו ב-7 הימים האחרונים</div>`;
+  html += `<div class="sub">${taken} מתוך ${due} מנות שהגיע זמנן השבוע נלקחו</div>`;
   if (!missed.length) html += `<div class="sum-ok"><i class="ti ti-circle-check"></i> לא פוספס אף כדור</div>`;
   else {
     html += `<div class="sum-bad"><i class="ti ti-alert-circle"></i> לא נלקחו (${missed.length}):</div><ul class="missed">`;
