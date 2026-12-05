@@ -1,0 +1,135 @@
+package com.sesnikbro.medswidget;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
+/** Talks to the family's Firestore (the same data the web app uses), through the REST API. */
+public class Cloud {
+    static final String API_KEY = "AIzaSyASjBOlNBWpXJ5wXCufxBn4la2-uGIoFxk";
+    static final String PROJECT = "meds-aba";
+    static final String FAMILY = "aba-M12xEF856yWKOCxe";
+    static final String DOCS = "projects/" + PROJECT + "/databases/(default)/documents";
+    static final String BASE = "https://firestore.googleapis.com/v1/" + DOCS + "/families/" + FAMILY;
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("meds", Context.MODE_PRIVATE); }
+
+    static String http(String method, String url, String body, String token, String contentType) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        con.setRequestMethod(method);
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(15000);
+        if (token != null) con.setRequestProperty("Authorization", "Bearer " + token);
+        if (body != null) {
+            con.setDoOutput(true);
+            con.setRequestProperty("Content-Type", contentType != null ? contentType : "application/json; charset=utf-8");
+            try (OutputStream os = con.getOutputStream()) { os.write(body.getBytes(StandardCharsets.UTF_8)); }
+        }
+        int code = con.getResponseCode();
+        InputStream is = code < 400 ? con.getInputStream() : con.getErrorStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (is != null) { byte[] buf = new byte[8192]; int n; while ((n = is.read(buf)) > 0) out.write(buf, 0, n); is.close(); }
+        String res = out.toString("UTF-8");
+        if (code == 404) return null;
+        if (code >= 400) throw new Exception("HTTP " + code + ": " + res);
+        return res;
+    }
+
+    /** Anonymous sign-in, kept between runs (refreshed when it expires). */
+    static synchronized String token(Context c) throws Exception {
+        SharedPreferences p = prefs(c);
+        String id = p.getString("idToken", null);
+        long exp = p.getLong("idExp", 0);
+        if (id != null && exp > System.currentTimeMillis() + 60000) return id;
+        String refresh = p.getString("refreshToken", null);
+        JSONObject j;
+        if (refresh != null) {
+            try {
+                j = new JSONObject(http("POST", "https://securetoken.googleapis.com/v1/token?key=" + API_KEY,
+                        "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(refresh, "UTF-8"), null,
+                        "application/x-www-form-urlencoded"));
+                id = j.getString("id_token");
+                p.edit().putString("idToken", id).putString("refreshToken", j.getString("refresh_token"))
+                        .putLong("idExp", System.currentTimeMillis() + Long.parseLong(j.getString("expires_in")) * 1000).apply();
+                return id;
+            } catch (Exception e) { /* sign up again */ }
+        }
+        j = new JSONObject(http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + API_KEY,
+                "{\"returnSecureToken\":true}", null, null));
+        id = j.getString("idToken");
+        p.edit().putString("idToken", id).putString("refreshToken", j.getString("refreshToken"))
+                .putLong("idExp", System.currentTimeMillis() + Long.parseLong(j.getString("expiresIn")) * 1000).apply();
+        return id;
+    }
+
+    static Object value(JSONObject v) {
+        if (v == null) return null;
+        if (v.has("stringValue")) return v.optString("stringValue");
+        if (v.has("integerValue")) return Double.parseDouble(v.optString("integerValue"));
+        if (v.has("doubleValue")) return v.optDouble("doubleValue");
+        if (v.has("booleanValue")) return v.optBoolean("booleanValue");
+        if (v.has("arrayValue")) {
+            JSONArray out = new JSONArray();
+            JSONArray a = v.optJSONObject("arrayValue").optJSONArray("values");
+            if (a != null) for (int i = 0; i < a.length(); i++) out.put(value(a.optJSONObject(i)));
+            return out;
+        }
+        if (v.has("nullValue")) return JSONObject.NULL;
+        return null;
+    }
+
+    /** Downloads the medication list and saves it on the phone (used even without internet). */
+    static void syncMeds(Context c) throws Exception {
+        String res = http("GET", BASE + "/meds?pageSize=300", null, token(c), null);
+        JSONArray meds = new JSONArray();
+        if (res != null) {
+            JSONArray docs = new JSONObject(res).optJSONArray("documents");
+            if (docs != null) for (int i = 0; i < docs.length(); i++) {
+                JSONObject f = docs.getJSONObject(i).optJSONObject("fields");
+                if (f == null) continue;
+                JSONObject m = new JSONObject();
+                java.util.Iterator<String> it = f.keys();
+                while (it.hasNext()) { String k = it.next(); Object v = value(f.optJSONObject(k)); if (v != null) m.put(k, v); }
+                meds.put(m);
+            }
+        }
+        prefs(c).edit().putString("meds", meds.toString()).putLong("syncedAt", System.currentTimeMillis()).apply();
+    }
+
+    static JSONArray cachedMeds(Context c) {
+        try { return new JSONArray(prefs(c).getString("meds", "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    static boolean isTaken(Context c, String key) throws Exception {
+        return http("GET", BASE + "/log/" + key, null, token(c), null) != null;
+    }
+
+    static JSONObject str(String s) throws Exception { return new JSONObject().put("stringValue", s); }
+
+    /** Marks doses as taken, exactly like the "לקחתי" button in the web app. */
+    static void markTaken(Context c, Dose d, String by) throws Exception {
+        JSONObject fields = new JSONObject()
+                .put("date", str(d.date)).put("medId", str(d.medId)).put("time", str(d.time))
+                .put("at", new JSONObject().put("integerValue", String.valueOf(System.currentTimeMillis())))
+                .put("by", str(by));
+        JSONArray writes = new JSONArray();
+        writes.put(new JSONObject().put("update", new JSONObject().put("name", DOCS + "/families/" + FAMILY + "/log/" + d.key()).put("fields", fields)));
+        if (d.hasStock) {
+            writes.put(new JSONObject().put("transform", new JSONObject()
+                    .put("document", DOCS + "/families/" + FAMILY + "/meds/" + d.medId)
+                    .put("fieldTransforms", new JSONArray().put(new JSONObject().put("fieldPath", "stock")
+                            .put("increment", new JSONObject().put("doubleValue", -d.dose))))));
+        }
+        http("POST", "https://firestore.googleapis.com/v1/" + DOCS + ":commit", new JSONObject().put("writes", writes).toString(), token(c), null);
+    }
+}
