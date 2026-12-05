@@ -18,8 +18,12 @@ function build() {
   const H = []; // html
   const T = []; // plain text for WhatsApp
 
-  H.push(`<div class="rp-head"><h2>סיכום טיפול – אבא</h2><div class="rp-range">${range} (${days} ימים)</div></div>`);
-  T.push(`*סיכום טיפול – אבא*`, `${range} (${days} ימים)`, '');
+  const sender = ctx.deviceName() || 'לא ידוע';
+  const now = new Date();
+  const stampTime = `${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  H.push(`<div class="rp-head"><div><h2>סיכום טיפול – אבא</h2><div class="rp-range">${range} (${days} ימים)</div></div>
+    <div class="rp-stamp"><div class="st-label">נשלח ע"י</div><div class="st-name">${esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div>`);
+  T.push(`*סיכום טיפול – אבא*`, `${range} (${days} ימים)`, `נשלח ע"י: ${sender} · ${stampTime}`, '');
 
   // 1. medication list
   const fixed = meds.filter((m) => !m.prn);
