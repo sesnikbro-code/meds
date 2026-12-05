@@ -546,3 +546,8 @@ body.home-view main { padding-bottom: 24px; }
 .patch-tags { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; font-size:13px; }
 .patch-tag { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; border:0; background:var(--accent); color:#fff; font:inherit; font-weight:700; }
 .patch-sum { color:#3F5E4B; font-weight:600; }
+
+.patch-sched { margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+.patch-next { font-size:13px; color:#2F5A43; background:#E6EFE8; border-radius:10px; padding:7px 10px; margin-top:4px; line-height:1.5; }
+.next-change { font-size:13px; color:#8A5A12; font-weight:600; margin-top:2px; }
+.part-head.static { cursor:default; }

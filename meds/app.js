@@ -40,7 +40,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '7.5'; // also update ?v= in index.html
+const APP_VERSION = '7.6'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -346,6 +346,19 @@ function toggleFold(k) {
   LS.set('folded', [...f]);
   render();
 }
+// Patches that are not changed today still show, with the next change and a tap to edit
+function patchUpcoming(date) {
+  const list = activeMeds().filter((m) => m.form === 'patch' && !m.prn && !dueOn(m, date));
+  if (!list.length) return '';
+  return `<div class="part-head static"><i class="ti ti-bandage"></i><span>מדבקה</span><span class="part-times"></span></div><div class="card">` + list.map((m) => {
+    const n = nextChange(m);
+    return `<div class="dose"><div class="med-ic tap" data-act="edit" data-med="${esc(m.id)}"><i class="ti ti-bandage"></i></div>
+      <div class="info"><div class="name tap" data-act="edit" data-med="${esc(m.id)}">${esc(m.name)} <i class="ti ti-pencil edit-hint"></i></div>
+        <div class="sub">${esc(amount(m, m.dose || 1))}</div>
+        <div class="next-change"><i class="ti ti-refresh"></i> לא מחליפים היום · החלפה הבאה ${nextText(n)}</div></div>
+      <button class="check" data-act="edit" data-med="${esc(m.id)}"><i class="ti ti-pencil"></i> עדכון</button></div>`;
+  }).join('') + `</div>`;
+}
 function renderToday() {
   const d = addDays(new Date(), dayOffset);
   const date = ymd(d);
@@ -409,12 +422,12 @@ function renderToday() {
           ${med.instr ? `<details class="instr"><summary><i class="ti ti-file-text"></i> הוראות</summary>
             <div class="instr-text">${esc(med.instr)}</div>${med.instrBy ? `<div class="instr-by">נכתב ע"י ${esc(med.instrBy)}</div>` : ''}</details>` : ''}</div>
         <button class="check ${e ? 'done' : late ? 'late' : ''}" data-act="toggle" data-med="${esc(med.id)}" data-time="${time}"
-          aria-label="${e ? 'בטל סימון' : 'סמן שנלקח'}: ${esc(med.name)} ${time}"><i class="ti ti-check"></i> ${e ? 'נלקח' : 'לקחתי'}</button>
+          aria-label="${e ? 'בטל סימון' : 'סמן שנלקח'}: ${esc(med.name)} ${time}"><i class="ti ti-check"></i> ${med.form === 'patch' ? (e ? 'הוחלפה' : 'החלפתי') : e ? 'נלקח' : 'לקחתי'}</button>
       </div>`;
     }
     html += `</div>`;
   }
-  main.innerHTML = html + prnSection(date) + weeklySummary();
+  main.innerHTML = html + patchUpcoming(date) + prnSection(date) + weeklySummary();
 }
 
 // ---------- "as needed" medications: no fixed times; each time one is given, record how much ----------
@@ -567,7 +580,8 @@ function renderMeds() {
         <div><div class="name">${esc(m.name)}</div>
         <div class="sub">${esc(amount(m, m.dose || 1))} ${m.prn ? 'בדרך כלל' : 'בכל פעם'} · ${freq}${times.length ? ` (${times.join(', ')})` : ''}${m.note ? ` · ${esc(m.note)}` : ''}</div>
         ${m.purpose ? `<div class="purpose">${esc(m.purpose)}</div>` : ''}
-        <div class="sub">${dates}</div></div></div>
+        ${m.form === 'patch' && !m.prn && nextChange(m) ? `<div class="next-change"><i class="ti ti-refresh"></i> החלפה הבאה: ${nextText(nextChange(m))}</div>` : ''}
+        <div class="sub">${m.form === 'patch' && !m.prn ? `הוחלפה לאחרונה ${lastChange(m).split('-').reverse().slice(0, 2).join('.')}` : dates}</div></div></div>
       ${pill}</div>`;
   }).join('');
 }
@@ -866,6 +880,9 @@ function openMed(id = null) {
   form.repeat.value = m?.repeat || 'daily';
   form.prn.checked = !!m?.prn;
   patchSel = (m?.form === 'patch' && m.patches?.length) ? m.patches.slice() : [];
+  $('#pLastDate').value = m?.form === 'patch' ? lastChange(m) : ymd(new Date());
+  $('#pLastTime').value = m?.times?.[0] || '22:00';
+  $('#pEvery').value = m?.repeat === 'd2' ? 'd2' : 'd3';
   syncPatchForm();
   form.withMed.innerHTML = '<option value="">— לא קשור לתרופה אחרת —</option>' + activeMeds()
     .filter((x) => x.id !== m?.id && !x.prn).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
@@ -880,14 +897,45 @@ function openMed(id = null) {
 $('#addTime').onclick = () => addTimeInput('');
 function syncPrnForm() {
   document.querySelector('.sched-fields').style.display = form.prn.checked ? 'none' : '';
+  if (typeof syncPatchSched === 'function' && $('#patchSched')) setTimeout(syncPatchSched);
   form.dose.closest('label').firstChild.textContent = form.prn.checked ? 'כמות רגילה ' : 'כמה בכל פעם ';
 }
 form.prn.addEventListener('change', syncPrnForm);
 // Patch strengths: tap 100, 50… to build what he gets (e.g. 100 + 50); the count becomes the dose
 let patchSel = [];
+// A patch is changed every 2–3 days from the last change: the last change date/time drives the schedule
+function syncPatchSched() {
+  const on = form.form.value === 'patch' && !form.prn.checked;
+  $('#patchSched').hidden = !on;
+  document.querySelector('.sched-fields').style.display = on || form.prn.checked ? 'none' : '';
+  if (!on) return;
+  const d = $('#pLastDate').value, t = $('#pLastTime').value || '22:00', every = Number($('#pEvery').value[1]);
+  if (!d) { $('#patchNext').textContent = 'בחר מתי הוחלפה לאחרונה'; return; }
+  const base = new Date(`${d}T12:00`);
+  const next = [1, 2, 3, 4].map((k) => addDays(base, k * every)).filter((x) => ymd(x) >= ymd(new Date())).slice(0, 3);
+  $('#patchNext').innerHTML = `<i class="ti ti-calendar-event"></i> ההחלפות הבאות: ${next.map((x) => `<b>יום ${DAYS[x.getDay()]} ${x.getDate()}.${x.getMonth() + 1}</b> ב-${t}`).join(' · ')}`;
+}
+['#pLastDate', '#pLastTime', '#pEvery'].forEach((q) => $(q).addEventListener('input', syncPatchSched));
+form.prn.addEventListener('change', syncPatchSched);
+function lastChange(m) { // most recent change day up to today, by the schedule
+  for (let i = 0; i < 10; i++) { const d = ymd(addDays(new Date(), -i)); if (dueOn(m, d)) return d; }
+  return m.start || ymd(new Date());
+}
+function nextChange(m) {
+  const today = ymd(new Date());
+  for (let i = 0; i < 40; i++) {
+    const date = ymd(addDays(new Date(), i));
+    if (!dueOn(m, date)) continue;
+    for (const t of (m.times || []).slice().sort()) if (i > 0 || !S.log[keyOf(today, m.id, t)]) return { date, time: t };
+  }
+  return null;
+}
+const nextText = (n) => { if (!n) return ''; const d = new Date(`${n.date}T12:00`); const today = ymd(new Date()); const tm = ymd(addDays(new Date(), 1));
+  return `${n.date === today ? 'היום' : n.date === tm ? 'מחר' : `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`} ב-${n.time}`; };
 function syncPatchForm() {
   const isPatch = form.form.value === 'patch';
   $('#patchBox').hidden = !isPatch;
+  syncPatchSched();
   const list = isPatch ? patchSel : [];
   $('#patchTags').innerHTML = list.length
     ? list.map((v, i) => `<button type="button" class="patch-tag" data-i="${i}">${v} <i class="ti ti-x"></i></button>`).join('') + `<span class="patch-sum">${list.length > 1 ? `סה"כ ${list.reduce((a, b) => a + b, 0)} מק"ג/שעה` : 'מק"ג/שעה'}</span>`
@@ -923,6 +971,13 @@ form.addEventListener('input', () => { $('#formError').textContent = ''; });
 form.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const name = form.name.value.trim();
+  const patchSched = form.form.value === 'patch' && !form.prn.checked;
+  if (patchSched) {
+    if (!$('#pLastDate').value) return ($('#formError').textContent = 'בחר מתי הוחלפה המדבקה לאחרונה');
+    $('#timesList').innerHTML = ''; addTimeInput($('#pLastTime').value || '22:00');
+    form.repeat.value = $('#pEvery').value;
+    form.start.value = $('#pLastDate').value;
+  }
   const times = [...$('#timesList').querySelectorAll('input')].map((i) => i.value).filter(Boolean);
   const dose = Number(form.dose.value);
   const stockRaw = form.stock.value.trim();
