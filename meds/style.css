@@ -557,3 +557,6 @@ body.home-view main { padding-bottom: 24px; }
 .escort-me { color:#B0661A; }
 .appt-banner.mine { background:#FFF1DE !important; border-color:#F0C48A !important; }
 .map-link { display:inline-flex; align-items:center; gap:2px; font-size:12.5px; font-weight:600; color:#2A7676; text-decoration:none; margin-inline-start:4px; }
+
+.addr { font-size:12.5px; color:#4b5f53; }
+.map-link { background:#33CCFF22; border:1px solid #33CCFF66; color:#0B6E99 !important; border-radius:999px; padding:2px 9px; }

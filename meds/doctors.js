@@ -69,7 +69,8 @@ function escortText(d) {
   if (!d.escort) return '';
   return isMe(d) ? ' · <b class="escort-me">מלווה: אני</b>' : ` · <span class="escort">מלווה: ${esc(d.escort)}</span>`;
 }
-const mapLink = (d) => d.place ? `<a class="map-link" href="https://waze.com/ul?q=${encodeURIComponent(d.place)}&navigate=yes" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="ti ti-map-pin"></i> ניווט</a>` : '';
+export const wazeUrl = (d) => { const q = d.address || d.place; return q ? `https://waze.com/ul?q=${encodeURIComponent(q)}&navigate=yes` : ''; };
+const mapLink = (d) => wazeUrl(d) ? `<a class="map-link" href="${wazeUrl(d)}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="ti ti-navigation"></i> ניווט בוויז</a>` : '';
 
 // Reminders only on the escort's phone: the evening before (20:00) and two hours before
 export function checkApptReminders() {
@@ -84,7 +85,7 @@ export function checkApptReminders() {
     const eve = new Date(`${d.date}T20:00`); eve.setDate(eve.getDate() - 1);
     const before = new Date(at.getTime() - 2 * 3600e3);
     const bring = d.bring.filter((x) => !x.done).map((x) => x.text);
-    const where = d.place ? ` · ${d.place}` : '';
+    const where = d.place || d.address ? ` · ${d.place || ''}${d.address ? ` (${d.address})` : ''}` : '';
     const steps = [
       { k: 'eve', from: eve, title: `תזכורת ליווי – מחר ${d.name}`, body: `מחר${d.time ? ` ב-${d.time}` : ''}${where}${bring.length ? `\nלהביא: ${bring.join(', ')}` : ''}` },
       { k: 'soon', from: before, title: `בעוד שעתיים – ליווי אבא ל${d.name}`, body: `${d.time ? `ב-${d.time}` : ''}${where}${bring.length ? `\nלהביא: ${bring.join(', ')}` : ''}` },
@@ -107,7 +108,7 @@ export function upcomingBanner() {
   return soon.map((d) => {
     const missing = d.bring.filter((x) => !x.done).length;
     return `<div class="sync appt-banner${isMe(d) ? ' mine' : ''}" data-act="drOpenView" data-dr="${esc(d.id)}"><i class="ti ti-calendar-event"></i>
-      <span><b>${esc(d.name)}</b> ${apptText(d, false)}${missing ? ` · חסרים ${missing} דברים להכין` : ' · הכל מוכן'}</span></div>`;
+      <span><b>${esc(d.name)}</b> ${apptText(d, false)}${missing ? ` · חסרים ${missing} דברים להכין` : ' · הכל מוכן'}${d.address ? `<br><span class="addr">${esc(d.address)}</span>` : ''} ${mapLink(d)}</span></div>`;
   }).join('');
 }
 
@@ -136,7 +137,8 @@ export function renderDoctors() {
     html += `<details class="card dr-card ${n != null && n >= 0 && n <= 2 ? 'soon' : ''}" data-dr="${esc(d.id)}" ${open.has(d.id) ? 'open' : ''}>
       <summary><div class="med-ic"><i class="ti ti-stethoscope"></i></div>
         <div class="info"><div class="name">${esc(d.name)}${d.doctor ? ` · <span class="dr-name">${esc(d.doctor)}</span>` : ''}</div>
-          <div class="sub">${apptText(d)} ${mapLink(d)}</div>
+          <div class="sub">${apptText(d)}</div>
+          ${d.address || d.place ? `<div class="sub">${d.address ? `<span class="addr">${esc(d.address)}</span> ` : ''}${mapLink(d)}</div>` : ''}
           <div class="dr-badges">${missing ? `<span class="pill warn">להכין: ${missing}</span>` : d.bring.length ? `<span class="pill">הכל מוכן ✓</span>` : ''}
             ${todo ? `<span class="pill warn">משימות אחרי הפגישה: ${todo}</span>` : ''}</div></div>
         <button type="button" class="icon-btn dr-del" data-act="drDel" data-dr="${esc(d.id)}" aria-label="מחק את ${esc(d.name)}"><i class="ti ti-trash"></i></button>
@@ -197,6 +199,8 @@ function openDialog(id) {
   f.drTime.value = d?.time || '';
   f.drPlace.value = d?.place || '';
   f.drEscort.value = d?.escort || '';
+  f.drAddress.value = d?.address || '';
+  ctx.wz?.();
   const names = new Set([...(ctx.familyNames?.() || []), ctx.deviceName()].filter(Boolean));
   document.querySelector('#escortNames').innerHTML = [...names].map((n) => `<option value="${esc(n)}">`).join('');
   document.querySelector('#drNewMeeting').style.display = d && d.date ? '' : 'none';
@@ -208,6 +212,9 @@ export function initDoctors(c) {
   const dlg = document.querySelector('#drDialog');
   const f = document.querySelector('#drForm');
   document.querySelector('#drCancel').onclick = () => dlg.close();
+  const wz = () => { const u = wazeUrl({ address: f.drAddress.value.trim(), place: f.drPlace.value.trim() }); document.querySelector('#drWazeHint').innerHTML = u ? `נוצר קישור: <a class="map-link" href="${u}" target="_blank" rel="noopener"><i class="ti ti-navigation"></i> ניווט בוויז</a>` : 'כותבים כתובת, והקישור לוויז נוצר לבד'; };
+  f.drAddress.addEventListener('input', wz); f.drPlace.addEventListener('input', wz);
+  ctx.wz = wz;
   document.querySelector('#escortMe').onclick = () => { f.drEscort.value = ctx.deviceName() || ''; };
   f.addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -220,7 +227,7 @@ export function initDoctors(c) {
       list.push(d);
       open.add(d.id);
     }
-    Object.assign(d, { name, doctor: f.drDoctor.value.trim(), date: f.drDate.value, time: f.drTime.value, place: f.drPlace.value.trim(), escort: f.drEscort.value.trim() });
+    Object.assign(d, { name, doctor: f.drDoctor.value.trim(), date: f.drDate.value, time: f.drTime.value, place: f.drPlace.value.trim(), escort: f.drEscort.value.trim(), address: f.drAddress.value.trim() });
     save(list);
     dlg.close();
     ctx.toast(editingId ? 'נשמר' : 'הרופא נוסף');
