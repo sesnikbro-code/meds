@@ -1,5 +1,5 @@
 import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
-import { createLocalStore, createFirebaseStore } from './store.js?v=4.5';
+import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
 import { initReport, openReport, setSends } from './report.js?v=5.6';
@@ -34,7 +34,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '5.7'; // also update ?v= in index.html
+const APP_VERSION = '5.8'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -274,13 +274,13 @@ function renderToday() {
   const label = dayOffset === 0 ? 'היום' : dayOffset === -1 ? 'אתמול' : dayOffset === 1 ? 'מחר'
     : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
   let html = updateBanner() + (sync.mode === 'local' || (sync.status === 'ok' && navigator.onLine) ? '' : syncBanner());
-  if (dayOffset === 0) html += upcomingBanner();
+  if (dayOffset === 0) { const appts = upcomingBanner(); if (appts) html += `<div class="sec-label"><i class="ti ti-stethoscope"></i> רופא</div>` + appts; }
   if (!remindersOff() && 'Notification' in window && Notification.permission !== 'granted') {
     html += Notification.permission === 'denied'
       ? `<div class="sync err"><i class="ti ti-bell-off"></i> התזכורות חסומות · <button class="link-btn" data-act="settings">איך מפעילים</button></div>`
       : `<div class="sync err"><i class="ti ti-bell-off"></i> התזכורות כבויות · <button class="link-btn" data-act="askNotif">הפעל תזכורות</button></div>`;
   }
-  html += `<div class="day-nav">
+  html += `<div class="sec-label"><i class="ti ti-pill"></i> תרופות</div><div class="day-nav">
     <button class="icon-btn" data-act="day" data-d="-1" aria-label="יום קודם"><i class="ti ti-chevron-right"></i></button>
     <span class="label">${esc(label)} · ${d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span>
     <button class="icon-btn" data-act="day" data-d="1" aria-label="יום הבא"><i class="ti ti-chevron-left"></i></button>

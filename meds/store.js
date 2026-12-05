@@ -50,6 +50,7 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
 
   const medsCol = F.collection(db, 'families', code, 'meds');
   const logCol = F.collection(db, 'families', code, 'log');
+  const deletedCol = F.collection(db, 'families', code, 'deleted'); // ids of deleted medications, so old phones don't bring them back
   const since = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10);
 
   const S = { meds: {}, log: {} };
@@ -65,9 +66,10 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
     const flag = 'migrated-' + code;
     if (localStorage.getItem(flag)) return;
     const old = local.snapshot();
+    const gone = new Set((await F.getDocs(deletedCol)).docs.map((d) => d.id));
     const b = F.writeBatch(db);
     let n = 0;
-    for (const m of Object.values(old.meds)) if (!S.meds[m.id]) { b.set(F.doc(medsCol, m.id), m); n++; }
+    for (const m of Object.values(old.meds)) if (!S.meds[m.id] && !gone.has(m.id)) { b.set(F.doc(medsCol, m.id), m); n++; }
     for (const [k, e] of Object.entries(old.log)) if (e.date >= since && !S.log[k]) { b.set(F.doc(logCol, k), e); n++; }
     if (n) await b.commit();
     localStorage.setItem(flag, 'true');
@@ -105,6 +107,7 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
     async deleteMed(id) {
       const b = F.writeBatch(db);
       b.delete(F.doc(medsCol, id));
+      b.set(F.doc(deletedCol, id), { at: Date.now() });
       for (const [k, e] of Object.entries(S.log)) if (e.medId === id) b.delete(F.doc(logCol, k));
       await b.commit();
     },
