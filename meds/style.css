@@ -560,3 +560,4 @@ body.home-view main { padding-bottom: 24px; }
 
 .addr { font-size:12.5px; color:#4b5f53; }
 .map-link { background:#33CCFF22; border:1px solid #33CCFF66; color:#0B6E99 !important; border-radius:999px; padding:2px 9px; }
+.addr-row { display:grid; grid-template-columns:1fr 1.3fr 64px; gap:6px; }
