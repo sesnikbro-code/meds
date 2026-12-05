@@ -34,7 +34,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '4.8'; // also update ?v= in index.html
+const APP_VERSION = '4.9'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -496,9 +496,9 @@ function renderSettings() {
   const notif = !('Notification' in window) ? 'unsupported' : Notification.permission;
   main.innerHTML = `<div class="settings">
     <h2>שיתוף עם המשפחה</h2><div class="card">${syncBanner()}<p>${FIREBASE_CONFIG ? 'כל הטלפונים שנכנסו לאפליקציה רואים את אותם נתונים: תרופות, סימונים, רופאים וסיכומים.' : 'הנתונים נשמרים רק בטלפון הזה.'}</p></div>
-    <h2>שם הטלפון הזה</h2><div class="card">
-      <p>יופיע ליד כל סימון, כדי שתדע מאיזה טלפון סימנו.</p>
-      <input id="devName" maxlength="20" placeholder="הטלפון של אבא" value="${esc(deviceName())}">
+    <h2>מחובר בשם</h2><div class="card">
+      <p class="logged-as"><i class="ti ti-user"></i> <b>${esc(deviceName() || 'לא ידוע')}</b></p>
+      <p class="muted">שם המשתמש מהכניסה לאפליקציה. הוא מופיע ליד כל סימון ובחותמת של כל סיכום שנשלח, ואי אפשר לשנות אותו.</p>
     </div>
     <h2>תזכורות</h2><div class="card">
       ${notif === 'unsupported' ? `<p>הדפדפן הזה לא תומך בהתראות. פתח את האפליקציה בכרום.</p>`
@@ -518,7 +518,7 @@ function renderSettings() {
       <button class="secondary" data-act="export"><i class="ti ti-download"></i> הורד גיבוי</button>
     </div>
   </div>`;
-  $('#devName').addEventListener('change', (e) => { LS.set('deviceName', e.target.value.trim()); toast('נשמר'); });
+
 }
 
 // ---------- actions ----------
