@@ -137,6 +137,7 @@ public class AlarmActivity extends Activity {
             boolean ok = true;
             for (Dose d : todo) { try { Cloud.markTaken(this, d, by); } catch (Exception e) { ok = false; } }
             final boolean fine = ok;
+            MedsWidget.refresh(getApplicationContext());
             h.post(() -> {
                 Toast.makeText(this, fine ? "סומן שנלקח ✓" : "אין אינטרנט – סמן באפליקציה", Toast.LENGTH_LONG).show();
                 finishAlarm();

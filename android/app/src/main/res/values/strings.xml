@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">ניהול תרופות אבא</string>
     <string name="widget_title">ניהול תרופות אבא</string>
-    <string name="widget_sub">לחץ לפתיחה</string>
+    <string name="widget_sub">מתעדכן…</string>
     <string name="app_url">https://sesnikbro-code.github.io/meds/meds/</string>
 </resources>

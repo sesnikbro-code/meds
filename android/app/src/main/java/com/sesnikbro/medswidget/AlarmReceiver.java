@@ -24,7 +24,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         new Thread(() -> {
             try {
                 if (ACTION_SYNC.equals(intent.getAction())) {
-                    try { Cloud.syncMeds(c); } catch (Exception ignored) { }
+                    MedsWidget.refresh(c);
                     Alarms.schedule(c);
                     return;
                 }
@@ -40,6 +40,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                     if (!taken) pending.add(d);
                 }
                 if (!pending.isEmpty()) ring(c, date, time, pending, false);
+                MedsWidget.refresh(c);
             } finally {
                 pr.finish();
             }

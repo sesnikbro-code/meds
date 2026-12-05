@@ -10,7 +10,7 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent intent) {
         final PendingResult pr = goAsync();
         new Thread(() -> {
-            try { try { Cloud.syncMeds(c); } catch (Exception ignored) { } Alarms.schedule(c); }
+            try { try { Cloud.syncMeds(c); } catch (Exception ignored) { } Alarms.schedule(c); MedsWidget.refresh(c); }
             finally { pr.finish(); }
         }).start();
     }

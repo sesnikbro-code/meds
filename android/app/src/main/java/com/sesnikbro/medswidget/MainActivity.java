@@ -134,6 +134,7 @@ public class MainActivity extends Activity {
             String err = null;
             try { Cloud.syncMeds(this); } catch (Exception e) { err = "אין חיבור לענן כרגע. משתמש ברשימה השמורה."; }
             String next = Alarms.schedule(this);
+            MedsWidget.refresh(getApplicationContext());
             int count = Cloud.cachedMeds(this).length();
             final String msg = (!Cloud.prefs(this).getBoolean("enabled", true) ? "הצלצול כבוי בטלפון הזה."
                     : next == null ? "אין תרופות מתוזמנות."

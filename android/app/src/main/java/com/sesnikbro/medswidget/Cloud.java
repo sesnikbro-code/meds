@@ -114,6 +114,19 @@ public class Cloud {
         return http("GET", BASE + "/log/" + key, null, token(c), null) != null;
     }
 
+    /** Keys of everything marked as taken on a date (one query). */
+    static java.util.Set<String> takenOn(Context c, String date) throws Exception {
+        String body = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"log\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"date\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"" + date + "\"}}}}}";
+        String res = http("POST", BASE + ":runQuery", body, token(c), null);
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        JSONArray arr = new JSONArray(res == null ? "[]" : res);
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject d = arr.getJSONObject(i).optJSONObject("document");
+            if (d != null) { String n = d.optString("name"); keys.add(n.substring(n.lastIndexOf('/') + 1)); }
+        }
+        return keys;
+    }
+
     static JSONObject str(String s) throws Exception { return new JSONObject().put("stringValue", s); }
 
     /** Marks doses as taken, exactly like the "לקחתי" button in the web app. */

@@ -21,10 +21,10 @@ public class Alarms {
 
     static String schedule(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        // background sync every ~2 hours so changes made by others are picked up
+        // background sync every ~15 minutes: changes made by others, and the widget's bubble
         Intent sync = new Intent(c, AlarmReceiver.class).setAction(AlarmReceiver.ACTION_SYNC);
-        am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + 2 * AlarmManager.INTERVAL_HOUR,
-                2 * AlarmManager.INTERVAL_HOUR, pi(c, REQ_SYNC, sync));
+        am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,
+                AlarmManager.INTERVAL_FIFTEEN_MINUTES, pi(c, REQ_SYNC, sync));
 
         Intent ring = new Intent(c, AlarmReceiver.class).setAction(AlarmReceiver.ACTION_RING);
         if (!Cloud.prefs(c).getBoolean("enabled", true)) { am.cancel(pi(c, REQ_NEXT, ring)); return null; }
