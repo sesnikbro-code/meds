@@ -4,7 +4,7 @@
 let ctx = null; // { S, store, esc, amount, formOf, activeMeds, toast, notify, remindersOff, ymd, addDays, render }
 let editing = null;
 const $ = (s) => document.querySelector(s);
-const DEFAULT_ALERT_DAYS = 5;
+const DEFAULT_ALERT_QTY = 10; // warn when this many units (or fewer) are left
 const REPEAT_FACTOR = { daily: 1, d2: 1 / 2, d3: 1 / 3, weekly: 1 / 7, monthly: 1 / 30, yearly: 1 / 365 };
 
 // Average use per day, in the medication's units.
@@ -26,9 +26,7 @@ export function daysLeft(m) {
 const tracked = (m) => m.form !== 'oxygen';
 export function isLow(m) {
   if (m.stock == null || !tracked(m)) return false;
-  if (m.stock <= 0) return true;
-  const left = daysLeft(m);
-  return left != null && left <= (m.alertDays ?? DEFAULT_ALERT_DAYS);
+  return m.stock <= (m.alertQty ?? DEFAULT_ALERT_QTY);
 }
 export function lowMeds() { return ctx.activeMeds().filter(isLow); }
 
@@ -104,8 +102,10 @@ function openStock(id) {
   $('#stockTitle').textContent = `מלאי: ${m.name}`;
   f.count.value = m.stock ?? '';
   f.box.value = m.boxSize ?? '';
-  f.alertDays.value = m.alertDays ?? DEFAULT_ALERT_DAYS;
-  $('#stockUnit').textContent = ctx.amount(m, 2).replace(/^2\s*/, '');
+  f.alertQty.value = m.alertQty ?? DEFAULT_ALERT_QTY;
+  const unit = ctx.amount(m, 2).replace(/^2\s*/, '');
+  $('#stockUnit').textContent = unit;
+  $('#stockAlertUnit').textContent = unit;
   $('#stockDialog').showModal();
 }
 
@@ -176,8 +176,8 @@ export function initStock(c) {
     const f = ev.target;
     const count = f.count.value === '' ? null : Math.max(0, Number(f.count.value));
     const box = f.box.value === '' ? null : Math.max(0, Number(f.box.value)) || null;
-    const alertDays = Math.max(0, Number(f.alertDays.value) || 0);
+    const alertQty = Math.max(0, Number(f.alertQty.value) || 0);
     $('#stockDialog').close();
-    await save(m, { stock: count, stockFull: count, boxSize: box, alertDays }, 'המלאי נשמר');
+    await save(m, { stock: count, stockFull: count, boxSize: box, alertQty }, 'המלאי נשמר');
   });
 }
