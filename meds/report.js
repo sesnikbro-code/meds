@@ -106,9 +106,26 @@ function build() {
   return { html: H.join(''), text: T.join('\n').trim() };
 }
 
+// Who sent a summary and when (shared with the family through the cloud).
+let sends = [];
+export function setSends(list) { sends = list; if ($('#reportDialog')?.open) renderHistory(); }
+const KIND = { wa: 'ווטסאפ', pdf: 'PDF', copy: 'העתקה' };
+const PERIOD = { 7: 'שבוע', 14: 'שבועיים', 30: 'חודש' };
+function renderHistory() {
+  const { esc } = ctx;
+  const list = sends.slice().sort((a, b) => b.at - a.at).slice(0, 20);
+  $('#reportHistory').innerHTML = `<details class="rp-hist"><summary><i class="ti ti-history"></i> מי שלח ומתי (${sends.length})</summary>
+    ${list.length ? `<ul>${list.map((x) => {
+      const d = new Date(x.at);
+      return `<li><b>${esc(x.by || 'לא ידוע')}</b> · ${d.getDate()}.${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} · ${KIND[x.kind] || x.kind} · ${PERIOD[x.days] || `${x.days} ימים`}</li>`;
+    }).join('')}</ul>` : '<div class="rp-note">עוד לא נשלח סיכום</div>'}</details>`;
+}
+function logSend(kind) { ctx.logSend({ at: Date.now(), by: ctx.deviceName() || '', kind, days }); }
+
 function render() {
   const { html } = build();
   $('#reportBody').innerHTML = html;
+  renderHistory();
   document.querySelectorAll('#reportDays button').forEach((b) => b.classList.toggle('on', Number(b.dataset.days) === days));
 }
 
@@ -145,10 +162,11 @@ export function initReport(c) {
   $('#reportWa').onclick = () => {
     const { text } = build();
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    logSend('wa');
   };
   $('#reportCopy').onclick = async () => {
     const { text } = build();
-    try { await navigator.clipboard.writeText(text); ctx.toast('הטקסט הועתק'); } catch { ctx.toast('ההעתקה נכשלה'); }
+    try { await navigator.clipboard.writeText(text); ctx.toast('הטקסט הועתק'); logSend('copy'); } catch { ctx.toast('ההעתקה נכשלה'); }
   };
   $('#reportPdf').onclick = async () => {
     const btn = $('#reportPdf');
@@ -159,6 +177,7 @@ export function initReport(c) {
       const file = new File([blob], name, { type: 'application/pdf' });
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'סיכום טיפול – אבא' });
       else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+      logSend('pdf');
     } catch (e) {
       if (e?.name !== 'AbortError') { console.error(e); ctx.toast('לא הצלחתי להכין PDF (צריך אינטרנט)'); }
     }

@@ -2,7 +2,7 @@ import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
 import { createLocalStore, createFirebaseStore } from './store.js?v=4.5';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
-import { initReport, openReport } from './report.js?v=4.6';
+import { initReport, openReport, setSends } from './report.js?v=4.7';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -34,7 +34,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '4.6'; // also update ?v= in index.html
+const APP_VERSION = '4.7'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -840,7 +840,13 @@ $('#lockForm').addEventListener('submit', async (ev) => {
   render();
 });
 
-initReport({ get S() { return S; }, esc, amount, ymd, addDays, slotsFor, keyOf, isLate, repeatText, activeMeds, loadDoctors, DAYS, apptText, toast: (m) => toast(m) });
+let sendsCol = null;
+initReport({ deviceName: () => deviceName(),
+  logSend(entry) {
+    if (sendsCol) store.F.addDoc(sendsCol, entry).catch(console.error);
+    else { const l = LS.get('sends', []); l.push(entry); LS.set('sends', l.slice(-50)); setSends(l); }
+  },
+  get S() { return S; }, esc, amount, ymd, addDays, slotsFor, keyOf, isLate, repeatText, activeMeds, loadDoctors, DAYS, apptText, toast: (m) => toast(m) });
 initDoctors({ toast: (m) => toast(m), rerender: () => render() });
 initDocs({ main, toast: (m) => toast(m), isActive: () => view === 'docs', rerender: () => { if (view === 'docs') render(); } });
 
@@ -891,6 +897,8 @@ async function start() {
       store = await createFirebaseStore(FIREBASE_CONFIG, FAMILY_CODE, onData, onSync, local);
       connectDoctorsCloud(store);
       connectDocsCloud(store);
+      sendsCol = store.F.collection(store.family, 'sends');
+      store.F.onSnapshot(sendsCol, (snap) => setSends(snap.docs.map((d) => d.data())), console.error);
     } catch (e) {
       console.error(e);
       sync = { mode: 'cloud', status: 'err', msg: 'לא הצלחתי להתחבר לסנכרון. הנתונים נשמרים בטלפון בינתיים.' };
