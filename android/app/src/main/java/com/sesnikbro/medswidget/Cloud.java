@@ -127,6 +127,23 @@ public class Cloud {
         return keys;
     }
 
+    /** Full log entries of a date (for "someone gave a medication" alerts). */
+    static JSONArray logOn(Context c, String date) throws Exception {
+        String body = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"log\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"date\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"" + date + "\"}}}}}";
+        String res = http("POST", BASE + ":runQuery", body, token(c), null);
+        JSONArray out = new JSONArray();
+        JSONArray arr = new JSONArray(res == null ? "[]" : res);
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject d = arr.getJSONObject(i).optJSONObject("document");
+            if (d == null || d.optJSONObject("fields") == null) continue;
+            JSONObject f = d.getJSONObject("fields"), e = new JSONObject();
+            java.util.Iterator<String> it = f.keys();
+            while (it.hasNext()) { String k = it.next(); Object v = value(f.optJSONObject(k)); if (v != null) e.put(k, v); }
+            out.put(e);
+        }
+        return out;
+    }
+
     static JSONObject str(String s) throws Exception { return new JSONObject().put("stringValue", s); }
 
     /** Marks doses as taken, exactly like the "לקחתי" button in the web app. */

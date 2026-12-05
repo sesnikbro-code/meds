@@ -54,6 +54,14 @@ public class MainActivity extends Activity {
         on.setOnCheckedChangeListener((v, checked) -> { Cloud.prefs(this).edit().putBoolean("enabled", checked).apply(); refresh(); });
         root.addView(on);
 
+        Switch given = new Switch(this);
+        given.setText("התראה כשמישהו אחר נותן תרופה");
+        given.setTextSize(18);
+        given.setChecked(Cloud.prefs(this).getBoolean("givenAlerts", true));
+        given.setPadding(0, 8, 0, 16);
+        given.setOnCheckedChangeListener((v, checked) -> Cloud.prefs(this).edit().putBoolean("givenAlerts", checked).apply());
+        root.addView(given);
+
         root.addView(text("השם שיופיע ליד סימון \"לקחתי\" מהצלצול:", 16, "#333333"));
         EditText name = new EditText(this);
         name.setText(Cloud.prefs(this).getString("name", ""));

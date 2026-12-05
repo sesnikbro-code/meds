@@ -40,7 +40,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '7.9'; // also update ?v= in index.html
+const APP_VERSION = '8.0'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -630,6 +630,8 @@ function renderSettings() {
     <h2>תזכורות</h2><div class="card">
       <label class="switch-row"><span><b>תזכורות בטלפון הזה</b><br><span class="muted">כיבוי משפיע רק על הטלפון הזה. אצל השאר הכול ממשיך לצלצל ולעבוד.</span></span>
         <input type="checkbox" class="switch" id="remToggle" ${remindersOff() ? '' : 'checked'}></label>
+      <label class="switch-row"><span><b>התראה כשמישהו נותן תרופה</b><br><span class="muted">כשמישהו אחר מסמן "לקחתי" או "נתתי", קופצת התראה בטלפון הזה</span></span>
+        <input type="checkbox" class="switch" id="givenToggle" ${givenAlertsOff() ? '' : 'checked'}></label>
       ${remindersOff() ? `<p class="muted">התזכורות כבויות בטלפון הזה. הוא לא יקפיץ התראות ולא יצלצל, אבל רואים בו את כל הסימונים של כולם.</p>` : notif === 'unsupported' ? `<p>הדפדפן הזה לא תומך בהתראות. פתח את האפליקציה בכרום.</p>`
       : notif === 'granted' ? `<p>ההתראות פעילות. תקבל התראה בשעת כל תרופה כשהאפליקציה פתוחה או ברקע.</p>
         <p>כדי שההתראות יגיעו גם כשהטלפון נעול, כדאי לבטל לאפליקציה את חיסכון הסוללה בהגדרות הטלפון.</p>
@@ -1062,6 +1064,11 @@ function snooze(keys) {
   setTimeout(checkReminders, SNOOZE_MIN * 60000 + 1000);
 }
 
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'givenToggle') return;
+  LS.set('givenAlertsOff', !e.target.checked);
+  toast(e.target.checked ? 'יופיעו התראות כשמישהו נותן תרופה' : 'לא יופיעו התראות כשמישהו נותן תרופה');
+});
 document.addEventListener('change', async (e) => {
   if (e.target.id !== 'remToggle') return;
   LS.set('remindersOff', !e.target.checked);
@@ -1071,6 +1078,31 @@ document.addEventListener('change', async (e) => {
   } else toast('התזכורות הופעלו בטלפון הזה');
   render();
 });
+// When someone else marks a dose as given, every other phone gets a heads-up
+let knownLog = null;
+const givenAlertsOff = () => LS.get('givenAlertsOff', false);
+function announceGiven() {
+  const keys = Object.keys(S.log);
+  if (!knownLog || !store) { knownLog = new Set(keys); return; } // first load: nothing to announce
+  const me = deviceName();
+  const fresh = keys.filter((k) => !knownLog.has(k)).map((k) => S.log[k])
+    .filter((e) => e && e.by && e.by !== me && (!e.at || Date.now() - e.at < 15 * 60000));
+  keys.forEach((k) => knownLog.add(k));
+  if (!fresh.length || givenAlertsOff()) return;
+  const byWho = new Map();
+  for (const e of fresh) { if (!byWho.has(e.by)) byWho.set(e.by, []); byWho.get(e.by).push(e); }
+  for (const [who, list] of byWho) {
+    const lines = list.map((e) => {
+      const m = S.meds[e.medId];
+      if (!m) return '';
+      return e.prn ? `${m.name} – ${amount(m, Number(e.amount) || 0)} (לפי הצורך, ${e.time})` : `${m.name} – ${amount(m, m.dose || 1)} (של ${e.time})`;
+    }).filter(Boolean);
+    if (!lines.length) continue;
+    const title = `✓ אבא קיבל ${lines.length > 1 ? `${lines.length} תרופות` : 'תרופה'} · סומן ע"י ${who}`;
+    if (document.hidden) notify(title, lines.join('\n'), `given-${who}-${Date.now()}`);
+    else toast(`✓ ${who}: ${lines.length === 1 ? lines[0] : `אבא קיבל ${lines.length} תרופות`}`);
+  }
+}
 // Per phone: reminders can be switched off here only; the other phones keep theirs.
 const remindersOff = () => LS.get('remindersOff', false);
 function checkReminders() {
@@ -1184,7 +1216,7 @@ async function start() {
 
   let tookPending = false;
   const onData = (data) => {
-    S = data; render();
+    S = data; announceGiven(); render();
     refreshMeter?.();
     if (pendingTake && !tookPending && store) { tookPending = true; takeKeys(pendingTake); }
     checkReminders();

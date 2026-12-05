@@ -24,6 +24,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         new Thread(() -> {
             try {
                 if (ACTION_SYNC.equals(intent.getAction())) {
+                    try { announceGiven(c); } catch (Exception ignored) { }
                     MedsWidget.refresh(c);
                     Alarms.schedule(c);
                     return;
@@ -45,6 +46,54 @@ public class AlarmReceiver extends BroadcastReceiver {
                 pr.finish();
             }
         }).start();
+    }
+
+    /** Someone else marked a dose as given since the last check: a quiet heads-up on this phone. */
+    static void announceGiven(Context c) throws Exception {
+        android.content.SharedPreferences p = Cloud.prefs(c);
+        if (!p.getBoolean("givenAlerts", true)) return;
+        long last = p.getLong("givenSeenAt", 0), now = System.currentTimeMillis();
+        if (last == 0) { p.edit().putLong("givenSeenAt", now).apply(); return; } // first run: start from now
+        String me = p.getString("name", "");
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        String today = String.format(java.util.Locale.US, "%04d-%02d-%02d", cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH));
+        org.json.JSONArray log = Cloud.logOn(c, today);
+        org.json.JSONArray meds = Cloud.cachedMeds(c);
+        java.util.Map<String, String> names = new java.util.HashMap<>();
+        for (int i = 0; i < meds.length(); i++) { org.json.JSONObject m = meds.optJSONObject(i); if (m != null) names.put(m.optString("id"), m.optString("name")); }
+        java.util.Map<String, StringBuilder> byWho = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> count = new java.util.HashMap<>();
+        long newest = last;
+        for (int i = 0; i < log.length(); i++) {
+            org.json.JSONObject e = log.getJSONObject(i);
+            long at = (long) e.optDouble("at", 0);
+            String by = e.optString("by", "");
+            if (at <= last || by.isEmpty() || by.equals(me)) continue;
+            newest = Math.max(newest, at);
+            String name = names.containsKey(e.optString("medId")) ? names.get(e.optString("medId")) : "תרופה";
+            StringBuilder sb = byWho.computeIfAbsent(by, k -> new StringBuilder());
+            if (sb.length() > 0) sb.append("\n");
+            sb.append(name).append(e.optBoolean("prn", false) ? " (לפי הצורך)" : " (של " + e.optString("time") + ")");
+            count.put(by, count.getOrDefault(by, 0) + 1);
+        }
+        p.edit().putLong("givenSeenAt", Math.max(newest, last)).apply();
+        if (byWho.isEmpty()) return;
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("meds-given", "כשמישהו נותן תרופה", NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent openApp = PendingIntent.getActivity(c, 9, MedsWidget.openAppIntent(c), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        int id = 900;
+        for (java.util.Map.Entry<String, StringBuilder> w : byWho.entrySet()) {
+            int n = count.get(w.getKey());
+            String text = w.getValue().toString();
+            nm.notify(id++, new Notification.Builder(c, "meds-given")
+                    .setSmallIcon(android.R.drawable.checkbox_on_background)
+                    .setContentTitle("✓ אבא קיבל " + (n > 1 ? n + " תרופות" : "תרופה") + " · סומן ע\"י " + w.getKey())
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(openApp)
+                    .setAutoCancel(true)
+                    .build());
+        }
     }
 
     static void ring(Context c, String date, String time, List<Dose> pending, boolean test) {
