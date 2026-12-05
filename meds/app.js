@@ -40,7 +40,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '8.0'; // also update ?v= in index.html
+const APP_VERSION = '8.1'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -272,6 +272,24 @@ function isLate(date, time) {
 }
 
 // ---------- home screen: app-style tiles ----------
+// Each kind of alert has its own on/off switch, per phone
+const ALERTS = [
+  { key: 'remindersOff', label: 'שעת תרופה', icon: 'ti-pill', desc: 'תזכורת כשמגיע הזמן לתת' },
+  { key: 'givenAlertsOff', label: 'מישהו נתן תרופה', icon: 'ti-circle-check', desc: 'כשמישהו אחר מסמן שנתן' },
+  { key: 'apptAlertsOff', label: 'פגישות וליווי', icon: 'ti-stethoscope', desc: 'למלווה: ערב לפני ושעתיים לפני' },
+  { key: 'stockAlertsOff', label: 'מלאי נגמר', icon: 'ti-package', desc: 'כשתרופה עומדת להיגמר' },
+];
+async function toggleAlert(key) {
+  const off = !LS.get(key, false);
+  LS.set(key, off);
+  if (off && key === 'remindersOff') {
+    try { const reg = await navigator.serviceWorker?.getRegistration(); (await reg?.getNotifications() || []).forEach((n) => n.close()); } catch { /* ignore */ }
+  }
+  const a = ALERTS.find((x) => x.key === key);
+  toast(`${a.label}: ${off ? 'ההתראות כבויות בטלפון הזה' : 'ההתראות פעילות'}`);
+  if (!off && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+  render();
+}
 function renderHome() {
   const today = ymd(new Date());
   const pending = slotsFor(today).filter((s) => isLate(today, s.time) && !S.log[keyOf(today, s.med.id, s.time)]).length;
@@ -293,7 +311,10 @@ function renderHome() {
     ${updateBanner()}${stockBanner()}
     <div class="home-grid">${tiles.map((t) => `<button class="home-tile" data-act="go" data-view="${t.v}">
       <span class="home-ic ${t.c}"><i class="ti ${t.icon}"></i>${t.badge ? `<b class="home-badge">${t.badge > 9 ? '9+' : t.badge}</b>` : t.dot ? '<b class="home-badge dot"></b>' : ''}</span>
-      <span class="home-label">${t.label}</span>${t.sub ? `<span class="home-sub">${esc(t.sub)}</span>` : ''}</button>`).join('')}</div>`;
+      <span class="home-label">${t.label}</span>${t.sub ? `<span class="home-sub">${esc(t.sub)}</span>` : ''}</button>`).join('')}</div>
+    <div class="alerts-title"><i class="ti ti-bell"></i> התראות בטלפון הזה</div>
+    <div class="card alerts-list">${ALERTS.map((a) => { const on = !LS.get(a.key, false); return `<button class="alert-row" data-act="alertToggle" data-key="${a.key}" role="switch" aria-checked="${on}">
+      <i class="ti ${a.icon} al-ic"></i><span class="al-text"><b>${a.label}</b><small>${a.desc}</small></span><span class="tgl ${on ? 'on' : ''}"><span></span></span></button>`; }).join('')}</div>`;
 }
 
 // ---------- rendering ----------
@@ -688,6 +709,7 @@ document.addEventListener('click', async (ev) => {
   if (act === 'noteDel') { await notesAction(act, el); return; }
   if (act === 'goStock') { go('stock'); return; }
   if (act?.startsWith('v') && await vitalsAction(act, el)) return;
+  if (act === 'alertToggle') { await toggleAlert(el.dataset.key); return; }
   if (act === 'fold') { toggleFold(el.dataset.key); return; }
   if (act === 'go') { go(el.dataset.view); return; }
   if (act === 'home') { goHome(); return; }
@@ -1174,14 +1196,14 @@ $('#lockForm').addEventListener('submit', async (ev) => {
 let sendsCol = null;
 initVitals({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'vitals' || view === 'home', rerender: () => render() });
 initNotes({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'notes', rerender: () => render() });
-initStock({ sharePdf, deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => remindersOff(), ymd, addDays });
+initStock({ sharePdf, deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => LS.get('stockAlertsOff', false), ymd, addDays });
 initReport({ vitals: () => allVitals(), VTYPES, vText, deviceName: () => deviceName(),
   logSend(entry) {
     if (sendsCol) store.F.addDoc(sendsCol, entry).catch(console.error);
     else { const l = LS.get('sends', []); l.push(entry); LS.set('sends', l.slice(-50)); setSends(l); }
   },
   get S() { return S; }, esc, amount, ymd, addDays, slotsFor, keyOf, isLate, repeatText, activeMeds, loadDoctors, DAYS, apptText, toast: (m) => toast(m) });
-initDoctors({ toast: (m) => toast(m), rerender: () => render(), deviceName: () => deviceName(), notify: (t, b, tag) => { if (!remindersOff()) notify(t, b, tag); },
+initDoctors({ toast: (m) => toast(m), rerender: () => render(), deviceName: () => deviceName(), notify: (t, b, tag) => { if (!LS.get('apptAlertsOff', false)) notify(t, b, tag); },
   familyNames: () => [...new Set([...Object.values(S.log).map((e) => e.by), ...allVitals().map((v) => v.by)].filter(Boolean))] });
 initDocs({ main, toast: (m) => toast(m), isActive: () => view === 'docs', rerender: () => { if (view === 'docs') render(); } });
 
