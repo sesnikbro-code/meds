@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '3.7'; // also update ?v= in index.html
+const APP_VERSION = '3.8'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -328,7 +328,10 @@ function weeklySummary() {
   }
   const dayName = (d, i) => ymd(d) === ymd(today) ? 'היום' : ymd(d) === ymd(addDays(today, -1)) ? 'אתמול'
     : `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
-  let html = `<h2 class="sum-title">סיכום שבועי</h2><div class="card summary">`;
+  const from = addDays(today, -6);
+  const dd = (d) => `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
+  let html = `<h2 class="sum-title">סיכום שבועי</h2><div class="card summary">
+    <div class="sum-range"><i class="ti ti-calendar"></i> מ${dd(from)} עד ${dd(today)} (היום)</div>`;
   if (!due) return html + `<div class="sub">עוד אין מנות שהגיע זמנן השבוע</div></div>`;
   html += `<div class="sub">${taken} מתוך ${due} מנות נלקחו ב-7 הימים האחרונים</div>`;
   if (!missed.length) html += `<div class="sum-ok"><i class="ti ti-circle-check"></i> לא פוספס אף כדור</div>`;
