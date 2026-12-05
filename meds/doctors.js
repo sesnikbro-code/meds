@@ -81,7 +81,7 @@ function listHtml(d, kind, title, placeholder) {
       <button type="button" class="icon-btn small" data-act="drDelItem" data-dr="${esc(d.id)}" data-kind="${kind}" data-item="${esc(x.id)}" aria-label="הסר"><i class="ti ti-x"></i></button>
     </label>`).join('')}
     <form class="add-item" data-dr="${esc(d.id)}" data-kind="${kind}">
-      <input maxlength="120" placeholder="${placeholder}"><button type="submit" class="secondary small-btn"><i class="ti ti-plus"></i></button>
+      <input maxlength="120" placeholder="${placeholder}"><button type="submit" class="primary small-btn save-btn"><i class="ti ti-device-floppy"></i> שמור</button>
     </form></div>`;
 }
 
@@ -100,6 +100,7 @@ export function renderDoctors() {
           <div class="sub">${apptText(d)}</div>
           <div class="dr-badges">${missing ? `<span class="pill warn">להכין: ${missing}</span>` : d.bring.length ? `<span class="pill">הכל מוכן ✓</span>` : ''}
             ${todo ? `<span class="pill warn">משימות אחרי הפגישה: ${todo}</span>` : ''}</div></div>
+        <button type="button" class="icon-btn dr-del" data-act="drDel" data-dr="${esc(d.id)}" aria-label="מחק את ${esc(d.name)}"><i class="ti ti-trash"></i></button>
         <i class="ti ti-chevron-down chev"></i></summary>
       ${listHtml(d, 'bring', 'להכין ולהביא לפגישה', 'עוד משהו להביא (בדיקות דם, צילום…)')}
       ${listHtml(d, 'after', 'הערות ומשימות אחרי הפגישה', 'מה צריך לעשות בעקבות הפגישה')}
@@ -122,6 +123,16 @@ export function doctorsAction(act, el) {
   const id = el.dataset.dr;
   if (act === 'drAdd') { openDialog(null); return true; }
   if (act === 'drEdit') { openDialog(id); return true; }
+  if (act === 'drDel') {
+    const d = loadDoctors().find((x) => x.id === id);
+    if (d && confirm(`למחוק את "${d.name}" וכל הרשימות שלו?`)) {
+      open.delete(id);
+      save(loadDoctors().filter((x) => x.id !== id));
+      ctx.toast('נמחק');
+      ctx.rerender();
+    }
+    return true;
+  }
   if (act === 'drToggle') {
     update(id, (d) => { const x = d[el.dataset.kind].find((i) => i.id === el.dataset.item); if (x) x.done = el.checked; });
     return true;
@@ -195,6 +206,8 @@ export function initDoctors(c) {
     if (!text) return;
     update(form.dataset.dr, (d) => { d[form.dataset.kind].push({ id: uid(), text, done: false }); });
   });
+  // Buttons inside a card's header shouldn't open/close the card
+  document.addEventListener('click', (ev) => { if (ev.target.closest('.dr-card summary [data-act]')) ev.preventDefault(); }, true);
   // Remember which cards are open
   document.addEventListener('toggle', (ev) => {
     const el = ev.target;
