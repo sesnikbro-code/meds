@@ -37,7 +37,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '7.3'; // also update ?v= in index.html
+const APP_VERSION = '7.4'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -391,7 +391,7 @@ function renderToday() {
     const snoozedNow = until > Date.now();
     const canSnooze = late && date === ymd(new Date());
     html += `<div class="time-head ${late ? 'late' : ''}"><span>${time}${snoozedNow ? ` · נדחה עד ${hmOf(until)}` : late ? ' · עבר הזמן' : ''}</span>
-      <span class="head-btns">${canSnooze ? `<button data-act="snooze" data-time="${time}"><i class="ti ti-clock-pause"></i> דחה ${SNOOZE_MIN} דק׳</button>` : ''}
+      <span class="head-btns">${canSnooze ? (snoozedNow ? `<button class="unsnooze" data-act="unsnooze" data-time="${time}"><i class="ti ti-clock-x"></i> בטל דחייה</button>` : `<button data-act="snooze" data-time="${time}"><i class="ti ti-clock-pause"></i> דחה ${SNOOZE_MIN} דק׳</button>`) : ''}
       ${pending.length > 1 ? `<button data-act="all" data-time="${time}">אשר הכל</button>` : ''}</span></div>`;
     html += `<div class="card ${late ? 'late' : ''}">`;
     for (const { med } of items) {
@@ -678,6 +678,14 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'toggle') { toggleDose(el.dataset.med, el.dataset.time); }
   else if (act === 'all') {
     for (const s of slotsFor(selectedDate()).filter((s) => s.time === el.dataset.time)) await toggleDose(s.med.id, s.time, true);
+  }
+  else if (act === 'unsnooze') {
+    const snz = LS.get('snoozed', {});
+    const pre = `${ymd(new Date())}_`;
+    for (const k of Object.keys(snz)) if (k.startsWith(pre) && k.endsWith(`_${el.dataset.time.replace(':', '')}`)) delete snz[k];
+    LS.set('snoozed', snz);
+    toast('הדחייה בוטלה');
+    render();
   }
   else if (act === 'snooze') {
     const today = ymd(new Date());
