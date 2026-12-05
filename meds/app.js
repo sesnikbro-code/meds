@@ -34,7 +34,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '5.6'; // also update ?v= in index.html
+const APP_VERSION = '5.7'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -275,7 +275,7 @@ function renderToday() {
     : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
   let html = updateBanner() + (sync.mode === 'local' || (sync.status === 'ok' && navigator.onLine) ? '' : syncBanner());
   if (dayOffset === 0) html += upcomingBanner();
-  if ('Notification' in window && Notification.permission !== 'granted') {
+  if (!remindersOff() && 'Notification' in window && Notification.permission !== 'granted') {
     html += Notification.permission === 'denied'
       ? `<div class="sync err"><i class="ti ti-bell-off"></i> התזכורות חסומות · <button class="link-btn" data-act="settings">איך מפעילים</button></div>`
       : `<div class="sync err"><i class="ti ti-bell-off"></i> התזכורות כבויות · <button class="link-btn" data-act="askNotif">הפעל תזכורות</button></div>`;
@@ -511,7 +511,9 @@ function renderSettings() {
       <p class="muted">שם המשתמש מהכניסה לאפליקציה. הוא מופיע ליד כל סימון ובחותמת של כל סיכום שנשלח, ואי אפשר לשנות אותו.</p>
     </div>
     <h2>תזכורות</h2><div class="card">
-      ${notif === 'unsupported' ? `<p>הדפדפן הזה לא תומך בהתראות. פתח את האפליקציה בכרום.</p>`
+      <label class="switch-row"><span><b>תזכורות בטלפון הזה</b><br><span class="muted">כיבוי משפיע רק על הטלפון הזה. אצל השאר הכול ממשיך לצלצל ולעבוד.</span></span>
+        <input type="checkbox" class="switch" id="remToggle" ${remindersOff() ? '' : 'checked'}></label>
+      ${remindersOff() ? `<p class="muted">התזכורות כבויות בטלפון הזה. הוא לא יקפיץ התראות ולא יצלצל, אבל רואים בו את כל הסימונים של כולם.</p>` : notif === 'unsupported' ? `<p>הדפדפן הזה לא תומך בהתראות. פתח את האפליקציה בכרום.</p>`
       : notif === 'granted' ? `<p>ההתראות פעילות. תקבל התראה בשעת כל תרופה כשהאפליקציה פתוחה או ברקע.</p>
         <p>כדי שההתראות יגיעו גם כשהטלפון נעול, כדאי לבטל לאפליקציה את חיסכון הסוללה בהגדרות הטלפון.</p>
         <button class="secondary" data-act="testNotif"><i class="ti ti-bell"></i> שלח התראת בדיקה</button>`
@@ -789,8 +791,19 @@ function snooze(keys) {
   setTimeout(checkReminders, SNOOZE_MIN * 60000 + 1000);
 }
 
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'remToggle') return;
+  LS.set('remindersOff', !e.target.checked);
+  if (!e.target.checked) {
+    try { const reg = await navigator.serviceWorker?.getRegistration(); (await reg?.getNotifications() || []).forEach((n) => n.close()); } catch { /* ignore */ }
+    toast('התזכורות כובו בטלפון הזה');
+  } else toast('התזכורות הופעלו בטלפון הזה');
+  render();
+});
+// Per phone: reminders can be switched off here only; the other phones keep theirs.
+const remindersOff = () => LS.get('remindersOff', false);
 function checkReminders() {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (remindersOff() || !('Notification' in window) || Notification.permission !== 'granted') return;
   const now = new Date();
   const today = ymd(now);
   const hm = nowHM();

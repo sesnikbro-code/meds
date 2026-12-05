@@ -325,3 +325,8 @@ table.rp .small, .rp-note { font-size: 12px; color: #555; }
 .rp-sign .sig { transform: rotate(-4deg); }
 table.rp td.c { text-align: center; font-weight: 700; }
 table.rp td.c .small { font-weight: 400; }
+.switch-row { display: flex !important; flex-direction: row !important; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px !important; color: var(--text) !important; padding: 4px 0 10px; }
+.switch { appearance: none; -webkit-appearance: none; flex: none; width: 50px; height: 30px; border-radius: 999px; background: #ccc; position: relative; cursor: pointer; transition: background .2s; }
+.switch::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: inset-inline-start .2s; }
+.switch:checked { background: var(--ok, #2e9e5b); }
+.switch:checked::after { inset-inline-start: 23px; }
