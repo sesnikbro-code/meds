@@ -38,11 +38,8 @@ public class Dose {
         List<Dose> out = new ArrayList<>();
         for (int i = 0; i < meds.length(); i++) {
             JSONObject m = meds.optJSONObject(i);
-            if (m == null || !m.optBoolean("active", true)) continue;
-            String start = m.optString("start", ""), end = m.optString("end", "");
-            if (!start.isEmpty() && date.compareTo(start) < 0) continue;
-            if (!end.isEmpty() && !end.equals("null") && date.compareTo(end) > 0) continue;
-            if (!repeats(m.optString("repeat", "daily"), start, date)) continue;
+            if (m == null || !m.optBoolean("active", true) || m.optBoolean("prn", false)) continue;
+            if (!dueOn(meds, m, date, 0)) continue;
             JSONArray times = m.optJSONArray("times");
             if (times == null) continue;
             for (int t = 0; t < times.length(); t++) {
@@ -59,6 +56,21 @@ public class Dose {
         return out;
     }
 
+    /** Same rule as the web app: start/end dates, repeat, and "only on the days of another medication". */
+    static boolean dueOn(JSONArray meds, JSONObject m, String date, int depth) {
+        String start = m.optString("start", ""), end = m.optString("end", "");
+        if (start.equals("null")) start = "";
+        if (!start.isEmpty() && date.compareTo(start) < 0) return false;
+        if (!end.isEmpty() && !end.equals("null") && date.compareTo(end) > 0) return false;
+        String with = m.optString("withMed", "");
+        if (!with.isEmpty() && !with.equals("null") && depth < 3) {
+            JSONObject other = null;
+            for (int i = 0; i < meds.length(); i++) { JSONObject o = meds.optJSONObject(i); if (o != null && with.equals(o.optString("id"))) other = o; }
+            if (other == null || !other.optBoolean("active", true) || !dueOn(meds, other, date, depth + 1)) return false;
+        }
+        return repeats(m.optString("repeat", "daily"), start, date);
+    }
+
     /** Weekly / monthly / yearly medications, counted from the start date (same rule as the web app). */
     static boolean repeats(String r, String start, String date) {
         if (r == null || r.equals("daily") || start == null || start.isEmpty()) return true;
@@ -66,6 +78,10 @@ public class Dose {
             SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
             Calendar d = Calendar.getInstance(), s = Calendar.getInstance();
             d.setTime(f.parse(date)); s.setTime(f.parse(start));
+            if (r.equals("d2") || r.equals("d3")) {
+                long diff = Math.round((d.getTimeInMillis() - s.getTimeInMillis()) / 86400000.0);
+                return diff % (r.equals("d2") ? 2 : 3) == 0;
+            }
             if (r.equals("weekly")) return d.get(Calendar.DAY_OF_WEEK) == s.get(Calendar.DAY_OF_WEEK);
             int last = d.getActualMaximum(Calendar.DAY_OF_MONTH);
             boolean sameDay = d.get(Calendar.DAY_OF_MONTH) == Math.min(s.get(Calendar.DAY_OF_MONTH), last);

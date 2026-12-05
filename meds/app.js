@@ -34,7 +34,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '5.0'; // also update ?v= in index.html
+const APP_VERSION = '5.1'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -192,12 +192,18 @@ function activeMeds() {
 }
 // Repeat: every day, or once a week / month / year counted from the start date.
 const REPEATS = { daily: 'כל יום', weekly: 'פעם בשבוע', monthly: 'פעם בחודש', yearly: 'פעם בשנה' };
-function dueOn(m, date) {
+function dueOn(m, date, depth = 0) {
   if (m.start && date < m.start) return false;
   if (m.end && date > m.end) return false;
+  // Only on the days another medication is taken (e.g. only during chemo)
+  if (m.withMed && depth < 3) {
+    const other = S.meds[m.withMed];
+    if (!other || other.active === false || !dueOn(other, date, depth + 1)) return false;
+  }
   const r = m.repeat || 'daily';
   if (r === 'daily' || !m.start) return true;
   const d = new Date(date + 'T12:00'), s = new Date(m.start + 'T12:00');
+  if (r === 'd2' || r === 'd3') return Math.round((d - s) / 864e5) % Number(r[1]) === 0;
   if (r === 'weekly') return d.getDay() === s.getDay();
   const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   const sameDay = d.getDate() === Math.min(s.getDate(), lastDay); // 31st → last day of shorter months
@@ -209,6 +215,8 @@ function repeatText(m) {
   const r = m.repeat || 'daily';
   if (r === 'daily' || !m.start) return '';
   const s = new Date(m.start + 'T12:00');
+  if (r === 'd2') return 'כל יומיים';
+  if (r === 'd3') return `כל 3 ימים (מ-${s.getDate()}.${s.getMonth() + 1})`;
   if (r === 'weekly') return `פעם בשבוע (יום ${DAYS[s.getDay()]})`;
   if (r === 'monthly') return `פעם בחודש (ב-${s.getDate()} לחודש)`;
   return `פעם בשנה (${s.getDate()}.${s.getMonth() + 1})`;
@@ -438,7 +446,7 @@ function renderMeds() {
   main.innerHTML = top + `<button class="primary full-list" data-act="report"><i class="ti ti-report-medical"></i> סיכום לרופא / שליחה בווטסאפ</button><button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
     const times = (m.times || []).slice().sort();
     const perDay = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
-    const freq = m.prn ? 'לפי הצורך' : repeatText(m) || perDay;
+    const freq = (m.prn ? 'לפי הצורך' : repeatText(m) || perDay) + (m.withMed && S.meds[m.withMed] ? ` · רק בימים של ${S.meds[m.withMed].name}` : '');
     const dmy = (s) => s ? s.split('-').reverse().join('.') : '';
     const today = ymd(new Date());
     const dates = `מתאריך ${dmy(m.start)}${m.end ? ` עד ${dmy(m.end)}` : ' · ללא תאריך הפסקה'}${m.end && m.end < today ? ' · הסתיים' : ''}`;
@@ -660,6 +668,9 @@ function openMed(id = null) {
   form.end.value = m?.end || '';
   form.repeat.value = m?.repeat || 'daily';
   form.prn.checked = !!m?.prn;
+  form.withMed.innerHTML = '<option value="">— לא קשור לתרופה אחרת —</option>' + activeMeds()
+    .filter((x) => x.id !== m?.id && !x.prn).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+  form.withMed.value = m?.withMed && S.meds[m.withMed] ? m.withMed : '';
   syncPrnForm();
   updateRepeatHint();
   $('#timesList').innerHTML = '';
@@ -675,7 +686,7 @@ function syncPrnForm() {
 form.prn.addEventListener('change', syncPrnForm);
 function updateRepeatHint() {
   const r = form.repeat.value;
-  $('#repeatHint').textContent = r === 'daily' ? '' : repeatText({ repeat: r, start: form.start.value || ymd(new Date()) }) + ' · לפי תאריך ההתחלה';
+  $('#repeatHint').textContent = r === 'daily' ? '' : repeatText({ repeat: r, start: form.start.value || ymd(new Date()) }) + ' · נספר מתאריך ההתחלה';
 }
 form.repeat.addEventListener('change', updateRepeatHint);
 form.start.addEventListener('change', updateRepeatHint);
@@ -717,6 +728,7 @@ form.addEventListener('submit', async (ev) => {
     instrBy: form.instrBy.value.trim(),
     start, end,
     repeat: form.repeat.value || 'daily',
+    withMed: form.withMed.value || null,
     active: true,
   };
   try { await store.saveMed(med); dlg.close(); toast(old ? 'התרופה עודכנה' : 'התרופה נוספה'); }
