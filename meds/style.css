@@ -278,3 +278,9 @@ html, body { overscroll-behavior-y: contain; }
 @keyframes week-pulse { 50% { box-shadow: 0 0 0 4px rgba(240,122,0,.1); } }
 .sum-pct { position: absolute; inset-inline-end: 0; bottom: -8px; font-size: 10px; line-height: 15px; font-weight: 700;
   padding: 0 6px; border-radius: 999px; background: #FFF1E0; color: #B85A00; border: 1px solid #FFD3A1; }
+.prn-toggle { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; font-size: 14px !important; color: var(--text) !important;
+  background: var(--tint); border-radius: 12px; padding: 10px 12px; }
+.prn-toggle input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.prn-total { font-size: 14px; font-weight: 600; color: #1E7A3C; margin-top: 4px; }
+.prn-list { margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.prn-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-bottom: 1px solid #F6E3EA; }

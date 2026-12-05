@@ -1,5 +1,5 @@
 import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
-import { createLocalStore, createFirebaseStore } from './store.js?v=3.7';
+import { createLocalStore, createFirebaseStore } from './store.js?v=4.5';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=3.7';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud } from './doctors.js?v=3.7';
 
@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '4.4'; // also update ?v= in index.html
+const APP_VERSION = '4.5'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -215,7 +215,7 @@ function repeatText(m) {
 function slotsFor(date) {
   const out = [];
   for (const m of activeMeds()) {
-    if (!dueOn(m, date)) continue;
+    if (m.prn || !dueOn(m, date)) continue;
     for (const t of m.times || []) out.push({ time: t, med: m });
   }
   out.sort((a, b) => a.time.localeCompare(b.time) || a.med.name.localeCompare(b.med.name, 'he'));
@@ -276,7 +276,7 @@ function renderToday() {
   </div>`;
   const slots = slotsFor(date);
   if (!activeMeds().length) { main.innerHTML = html + emptyState(); return; }
-  if (!slots.length) { main.innerHTML = html + `<div class="empty">אין תרופות ביום הזה</div>`; return; }
+  if (!slots.length && !prnMeds(date).length) { main.innerHTML = html + `<div class="empty">אין תרופות ביום הזה</div>`; return; }
 
   const groups = new Map();
   for (const s of slots) { if (!groups.has(s.time)) groups.set(s.time, []); groups.get(s.time).push(s); }
@@ -308,7 +308,76 @@ function renderToday() {
     }
     html += `</div>`;
   }
-  main.innerHTML = html + weeklySummary();
+  main.innerHTML = html + prnSection(date) + weeklySummary();
+}
+
+// ---------- "as needed" medications: no fixed times; each time one is given, record how much ----------
+function prnMeds(date) {
+  return activeMeds().filter((m) => m.prn && (!m.start || date >= m.start) && (!m.end || date <= m.end))
+    .sort((a, b) => a.name.localeCompare(b.name, 'he'));
+}
+function prnGiven(date, medId) {
+  return Object.entries(S.log).filter(([, e]) => e.prn && e.date === date && e.medId === medId)
+    .sort((a, b) => a[1].time.localeCompare(b[1].time));
+}
+function prnSection(date) {
+  const meds = prnMeds(date);
+  if (!meds.length) return '';
+  let html = `<div class="time-head"><span>לפי הצורך</span></div><div class="card">`;
+  for (const med of meds) {
+    const given = prnGiven(date, med.id);
+    const total = given.reduce((n, [, e]) => n + (Number(e.amount) || 0), 0);
+    html += `<div class="dose prn">
+      <div class="med-ic"><i class="ti ${formOf(med).icon}"></i></div>
+      <div class="info"><div class="name">${esc(med.name)}</div>
+        <div class="sub">לפי הצורך${med.purpose ? ` · ${esc(med.purpose)}` : ''}${med.note ? ` · ${esc(med.note)}` : ''}</div>
+        ${given.length ? `<div class="prn-total">ניתן היום: ${esc(amount(med, total))} (${given.length} ${given.length === 1 ? 'פעם' : 'פעמים'})</div>
+          <ul class="prn-list">${given.map(([k, e]) => `<li><span>${e.time} · ${esc(amount(med, e.amount))}${e.by ? ` · ${esc(e.by)}` : ''}${e.note ? ` · ${esc(e.note)}` : ''}</span>
+            <button class="icon-btn small" data-act="prnDel" data-key="${esc(k)}" aria-label="מחק רישום"><i class="ti ti-x"></i></button></li>`).join('')}</ul>` : ''}
+        ${med.instr ? `<details class="instr"><summary><i class="ti ti-file-text"></i> הוראות</summary>
+          <div class="instr-text">${esc(med.instr)}</div>${med.instrBy ? `<div class="instr-by">נכתב ע"י ${esc(med.instrBy)}</div>` : ''}</details>` : ''}</div>
+      <button class="check" data-act="prnGive" data-med="${esc(med.id)}"><i class="ti ti-plus"></i> נתתי</button>
+    </div>`;
+  }
+  return html + `</div>`;
+}
+let prnMedId = null;
+const prnForm = document.querySelector('#prnForm');
+function openPrn(medId) {
+  const med = S.meds[medId];
+  if (!med) return;
+  prnMedId = medId;
+  const now = new Date();
+  $('#prnTitle').textContent = `כמה ${med.name} נתנו?`;
+  prnForm.amount.value = med.dose || 1;
+  prnForm.time.value = dayOffset === 0 ? `${pad(now.getHours())}:${pad(now.getMinutes())}` : '';
+  prnForm.note.value = '';
+  $('#prnDialog').showModal();
+  prnForm.amount.focus();
+  prnForm.amount.select();
+}
+$('#prnCancel').onclick = () => $('#prnDialog').close();
+prnForm.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const med = S.meds[prnMedId];
+  const amountGiven = Number(prnForm.amount.value);
+  if (!med || !(amountGiven > 0)) return;
+  const date = ymd(addDays(new Date(), dayOffset));
+  const time = prnForm.time.value;
+  const k = `${date}_${med.id}_prn_${Date.now().toString(36)}`;
+  const entry = { date, medId: med.id, time, at: Date.now(), by: deviceName() || '', prn: true, amount: amountGiven, note: prnForm.note.value.trim() };
+  try {
+    await store.setTaken(k, entry, { ...med, dose: amountGiven });
+    $('#prnDialog').close();
+    toast(`נרשם: ${amount(med, amountGiven)}`);
+  } catch (e) { console.error(e); toast('השמירה נכשלה, נסה שוב'); }
+});
+async function prnDelete(k) {
+  const e = S.log[k];
+  const med = e && S.meds[e.medId];
+  if (!e || !med || !confirm('למחוק את הרישום הזה?')) return;
+  try { await store.setTaken(k, null, { ...med, dose: Number(e.amount) || 0 }); toast('נמחק'); }
+  catch (err) { console.error(err); toast('המחיקה נכשלה'); }
 }
 
 // Missed doses over the last 7 days (today included, only times that already passed).
@@ -368,7 +437,7 @@ function renderMeds() {
   main.innerHTML = top + `<button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
     const times = (m.times || []).slice().sort();
     const perDay = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
-    const freq = repeatText(m) || perDay;
+    const freq = m.prn ? 'לפי הצורך' : repeatText(m) || perDay;
     const dmy = (s) => s ? s.split('-').reverse().join('.') : '';
     const today = ymd(new Date());
     const dates = `מתאריך ${dmy(m.start)}${m.end ? ` עד ${dmy(m.end)}` : ' · ללא תאריך הפסקה'}${m.end && m.end < today ? ' · הסתיים' : ''}`;
@@ -382,7 +451,7 @@ function renderMeds() {
     return `<div class="card med-card" data-act="edit" data-med="${esc(m.id)}" role="button" tabindex="0">
       <div class="head"><div class="med-ic"><i class="ti ${formOf(m).icon}"></i></div>
         <div><div class="name">${esc(m.name)}</div>
-        <div class="sub">${esc(amount(m, m.dose || 1))} בכל פעם · ${freq} (${times.join(', ')})${m.note ? ` · ${esc(m.note)}` : ''}</div>
+        <div class="sub">${esc(amount(m, m.dose || 1))} ${m.prn ? 'בדרך כלל' : 'בכל פעם'} · ${freq}${times.length ? ` (${times.join(', ')})` : ''}${m.note ? ` · ${esc(m.note)}` : ''}</div>
         ${m.purpose ? `<div class="purpose">${esc(m.purpose)}</div>` : ''}
         <div class="sub">${dates}</div></div></div>
       ${pill}</div>`;
@@ -505,6 +574,8 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'askNotif') { await Notification.requestPermission(); render(); checkReminders(); }
   else if (act === 'testNotif') notify('בדיקה', 'כך תיראה התזכורת לתרופה', 'test');
   else if (act === 'export') exportData();
+  else if (act === 'prnGive') openPrn(el.dataset.med);
+  else if (act === 'prnDel') prnDelete(el.dataset.key);
   else if (act === 'doUpdate') hardUpdate();
   else if (act === 'checkUpdate') { if (await checkUpdate(true)) hardUpdate(); }
 });
@@ -543,6 +614,13 @@ function openFullList() {
       ${m.instr ? `<div class="instr-text">${esc(m.instr)}${m.instrBy ? ` <span class="instr-by">(${esc(m.instrBy)})</span>` : ''}</div>` : ''}
     </li>`).join('') + `</ol>`;
   }
+  const prn = meds.filter((m) => m.prn);
+  if (prn.length) html += `<h3>לפי הצורך</h3><ol class="plist">` + prn.map((m) => `<li>
+      <div class="pl-head"><b>${esc(m.name)}</b><span>לפי הצורך</span></div>
+      <div class="pl-purpose">${m.purpose ? esc(m.purpose) : '<span class="muted">לא נרשם למה משמשת</span>'}</div>
+      <div class="sub">${esc(amount(m, m.dose || 1))} בדרך כלל${m.note ? ` · ${esc(m.note)}` : ''}</div>
+      ${m.instr ? `<div class="instr-text">${esc(m.instr)}${m.instrBy ? ` <span class="instr-by">(${esc(m.instrBy)})</span>` : ''}</div>` : ''}
+    </li>`).join('') + `</ol>`;
   $('#listBody').innerHTML = html || '<p>אין תרופות פעילות</p>';
   $('#listDialog').showModal();
 }
@@ -579,6 +657,8 @@ function openMed(id = null) {
   form.start.value = m?.start || ymd(new Date());
   form.end.value = m?.end || '';
   form.repeat.value = m?.repeat || 'daily';
+  form.prn.checked = !!m?.prn;
+  syncPrnForm();
   updateRepeatHint();
   $('#timesList').innerHTML = '';
   (m?.times?.length ? m.times.slice().sort() : ['08:00']).forEach(addTimeInput);
@@ -586,6 +666,11 @@ function openMed(id = null) {
 }
 
 $('#addTime').onclick = () => addTimeInput('');
+function syncPrnForm() {
+  document.querySelector('.sched-fields').style.display = form.prn.checked ? 'none' : '';
+  form.dose.closest('label').firstChild.textContent = form.prn.checked ? 'כמות רגילה ' : 'כמה בכל פעם ';
+}
+form.prn.addEventListener('change', syncPrnForm);
 function updateRepeatHint() {
   const r = form.repeat.value;
   $('#repeatHint').textContent = r === 'daily' ? '' : repeatText({ repeat: r, start: form.start.value || ymd(new Date()) }) + ' · לפי תאריך ההתחלה';
@@ -610,7 +695,8 @@ form.addEventListener('submit', async (ev) => {
   const dose = Number(form.dose.value);
   const stockRaw = form.stock.value.trim();
   if (!name) return ($('#formError').textContent = 'הכנס שם תרופה');
-  if (!times.length) return ($('#formError').textContent = 'הוסף לפחות שעה אחת');
+  const prn = form.prn.checked;
+  if (!prn && !times.length) return ($('#formError').textContent = 'הוסף לפחות שעה אחת');
   if (new Set(times).size !== times.length) return ($('#formError').textContent = 'יש שעה שמופיעה פעמיים');
   if (!(dose > 0)) return ($('#formError').textContent = 'הכמות בכל פעם צריכה להיות גדולה מאפס');
   const start = form.start.value || ymd(new Date());
@@ -620,7 +706,8 @@ form.addEventListener('submit', async (ev) => {
   const med = {
     id: editingId || uid(),
     name, form: form.form.value, dose,
-    times: times.sort(),
+    times: prn ? [] : times.sort(),
+    prn,
     stock: stockRaw === '' ? null : Math.max(0, Number(stockRaw)),
     note: form.note.value.trim(),
     purpose: form.purpose.value.trim(),

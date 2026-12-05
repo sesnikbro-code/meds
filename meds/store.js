@@ -26,10 +26,10 @@ export function createLocalStore(onData) {
       const m = S.meds[med.id];
       if (entry) {
         S.log[k] = entry;
-        if (m && m.stock != null) m.stock = Math.max(0, m.stock - (m.dose || 1));
+        if (m && m.stock != null) m.stock = Math.max(0, m.stock - (med.dose || m.dose || 1));
       } else {
         delete S.log[k];
-        if (m && m.stock != null) m.stock = m.stock + (m.dose || 1);
+        if (m && m.stock != null) m.stock = m.stock + (med.dose || m.dose || 1);
       }
       save();
     },
