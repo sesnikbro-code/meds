@@ -350,3 +350,4 @@ table.rp td.c .small { font-weight: 400; }
 .stock-btns button { flex: 1; }
 .stock-alert { background: #FFF1E0; color: #8A4300; cursor: pointer; }
 .nav button span { font-size: 11px; }
+.wa-btn { background: #25D366 !important; border-color: #25D366 !important; }

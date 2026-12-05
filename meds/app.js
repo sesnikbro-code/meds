@@ -3,7 +3,7 @@ import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
 import { initReport, openReport, setSends } from './report.js?v=5.9';
-import { initStock, renderStock, stockAction, stockBanner, checkLowStock } from './stock.js?v=5.9';
+import { initStock, renderStock, stockAction, stockBanner, checkLowStock } from './stock.js?v=6.0';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -35,7 +35,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '5.9'; // also update ?v= in index.html
+const APP_VERSION = '6.0'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -871,7 +871,7 @@ $('#lockForm').addEventListener('submit', async (ev) => {
 });
 
 let sendsCol = null;
-initStock({ get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => remindersOff(), ymd, addDays });
+initStock({ deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => remindersOff(), ymd, addDays });
 initReport({ deviceName: () => deviceName(),
   logSend(entry) {
     if (sendsCol) store.F.addDoc(sendsCol, entry).catch(console.error);

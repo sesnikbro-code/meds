@@ -64,7 +64,7 @@ export function renderStock(main) {
   });
   const counted = meds.filter((m) => m.stock != null);
   const notCounted = meds.filter((m) => m.stock == null);
-  let html = `<div class="stock-intro">המלאי יורד לבד בכל "לקחתי" ו"נתתי", ומתעדכן אצל כולם. כשמשהו עומד להיגמר, מופיעה התראה.</div>`;
+  let html = `<button class="primary full-list wa-btn" data-act="stockShare"><i class="ti ti-brand-whatsapp"></i> דוח מלאי עדכני לווטסאפ</button><div class="stock-intro">המלאי יורד לבד בכל "לקחתי" ו"נתתי", ומתעדכן אצל כולם. כשמשהו עומד להיגמר, מופיעה התראה.</div>`;
   if (!meds.length) html += `<div class="empty">אין עדיין תרופות</div>`;
   for (const m of counted) {
     const left = daysLeft(m);
@@ -113,7 +113,28 @@ async function save(m, changes, msg) {
   catch (e) { console.error(e); ctx.toast('השמירה נכשלה, נסה שוב'); }
 }
 
+// Up-to-the-second stock report, as a WhatsApp message (for shopping / the pharmacy).
+function shareStock() {
+  const { amount } = ctx;
+  const now = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const meds = ctx.activeMeds().filter((m) => tracked(m) && m.stock != null);
+  const low = meds.filter(isLow).sort((a, b) => (daysLeft(a) ?? 0) - (daysLeft(b) ?? 0));
+  const ok = meds.filter((m) => !isLow(m)).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  const line = (m) => {
+    const left = daysLeft(m);
+    return `- ${m.name}: ${m.stock <= 0 ? 'נגמר' : `נשארו ${amount(m, m.stock)}`}${left != null && m.stock > 0 ? ` (לעוד כ-${left} ימים)` : ''}${m.boxSize ? ` · בקופסה ${amount(m, m.boxSize)}` : ''}`;
+  };
+  const T = [`*מלאי תרופות – אבא*`, `נכון ל-${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())}`, `נשלח ע"י: ${ctx.deviceName() || 'לא ידוע'}`, ''];
+  if (low.length) T.push('*צריך לקנות:*', ...low.map(line), '');
+  if (ok.length) T.push('*יש מספיק:*', ...ok.map(line), '');
+  const none = ctx.activeMeds().filter((m) => tracked(m) && m.stock == null);
+  if (none.length) T.push('*לא נספר:*', none.map((m) => m.name).join(', '));
+  window.open(`https://wa.me/?text=${encodeURIComponent(T.join('\n').trim())}`, '_blank');
+}
+
 export function stockAction(act, el) {
+  if (act === 'stockShare') { shareStock(); return true; }
   const m = ctx.S.meds[el.dataset.med];
   if (act === 'stockEdit') { openStock(el.dataset.med); return true; }
   if (act === 'stockBox') {
