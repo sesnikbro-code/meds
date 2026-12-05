@@ -150,7 +150,7 @@ function build() {
 // Who sent a summary and when (shared with the family through the cloud).
 let sends = [];
 export function setSends(list) { sends = list; if ($('#reportDialog')?.open) renderHistory(); }
-const KIND = { wa: 'ווטסאפ', pdf: 'PDF', copy: 'העתקה', weekly: 'PDF סיכום שבועי' };
+const KIND = { wa: 'ווטסאפ', pdf: 'PDF', copy: 'העתקה', weekly: 'PDF סיכום שבועי', weeklyWa: 'ווטסאפ סיכום שבועי', detail: 'PDF פירוט 7 ימים', detailWa: 'ווטסאפ פירוט 7 ימים' };
 const PERIOD = { 7: 'שבוע', 14: 'שבועיים', 30: 'חודש' };
 function renderHistory() {
   const { esc } = ctx;
@@ -196,7 +196,11 @@ async function makePdf(el = $('#reportBody')) {
 }
 
 // The weekly summary card from the Today screen, as a ready PDF with the sender's stamp — then share it.
-export async function shareWeeklyPdf(cardHtml) {
+export function shareWeeklyPdf(cardHtml) {
+  return sharePdf({ title: 'סיכום שבועי – אבא', html: cardHtml, file: 'סיכום שבועי אבא', kind: 'weekly' });
+}
+// Any piece of the app as a PDF with the sender's stamp, then the phone's share sheet (WhatsApp etc.)
+export async function sharePdf({ title, html, file, kind }) {
   const sender = ctx.deviceName() || 'לא ידוע';
   const now = new Date();
   const p2 = (n) => String(n).padStart(2, '0');
@@ -205,17 +209,18 @@ export async function shareWeeklyPdf(cardHtml) {
   box.className = 'rp-body weekly-pdf';
   box.style.cssText = 'position:absolute;left:-10000px;top:0;width:720px;';
   box.innerHTML = `<div class="rp-head"><div><h2>סיכום שבועי – אבא</h2></div>
-    <div class="rp-sign">${signature(sender)}<div class="rp-stamp"><div class="st-name">${ctx.esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div></div>${cardHtml}`;
-  box.querySelectorAll('[data-act]').forEach((b) => b.closest('.sum-actions')?.remove());
+    <div class="rp-sign">${signature(sender)}<div class="rp-stamp"><div class="st-name">${ctx.esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div></div>${html}`;
+  box.querySelector('h2').textContent = title;
+  box.querySelectorAll('.share-row, .sum-actions, [data-act="vDel"]').forEach((b) => b.remove());
   document.body.appendChild(box);
   ctx.toast('מכין PDF…');
   try {
     const blob = await makePdf(box);
-    const name = `סיכום שבועי אבא ${now.toLocaleDateString('he-IL').replace(/\./g, '-')}.pdf`;
-    const file = new File([blob], name, { type: 'application/pdf' });
-    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'סיכום שבועי – אבא' });
+    const name = `${file} ${now.toLocaleDateString('he-IL').replace(/\./g, '-')}.pdf`;
+    const f = new File([blob], name, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], title });
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
-    ctx.logSend({ at: Date.now(), by: sender, kind: 'weekly', days: 7 });
+    if (kind) ctx.logSend({ at: Date.now(), by: sender, kind, days: 7 });
   } catch (e) {
     if (e?.name !== 'AbortError') { console.error(e); ctx.toast('לא הצלחתי להכין PDF (צריך אינטרנט)'); }
   } finally { box.remove(); }
@@ -247,7 +252,7 @@ export function initReport(c) {
     } catch (e) {
       if (e?.name !== 'AbortError') { console.error(e); ctx.toast('לא הצלחתי להכין PDF (צריך אינטרנט)'); }
     }
-    btn.disabled = false; btn.innerHTML = '<i class="ti ti-file-type-pdf"></i> PDF';
+    btn.disabled = false; btn.innerHTML = '<i class="ti ti-file-type-pdf"></i> שליחת PDF';
   };
 }
 

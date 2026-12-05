@@ -7,6 +7,8 @@ let cloud = null; // { F, col }
 const $ = (s) => document.querySelector(s);
 const LS_KEY = 'notesLocal';
 const SEEN_KEY = 'notesSeen';
+const HIDE_KEY = 'notesHidden'; // deleted 'only for me' on this phone
+const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || '[]')); } catch { return new Set(); } };
 const p2 = (n) => String(n).padStart(2, '0');
 
 function loadLocal() { try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch { return []; } }
@@ -27,13 +29,14 @@ export function connectNotesCloud(store) {
   }, console.error);
 }
 
-function sorted() { return notes.slice().sort((a, b) => a.at - b.at); }
+function sorted() { const h = hidden(); return notes.filter((n) => !h.has(n.id)).sort((a, b) => a.at - b.at); }
 
 export function unreadCount() { return ctx ? unread() : 0; }
 function unread() {
   const seen = Number(localStorage.getItem(SEEN_KEY) || 0);
   const me = ctx.deviceName();
-  return notes.filter((n) => n.at > seen && n.by !== me).length;
+  const h = hidden();
+  return notes.filter((n) => n.at > seen && n.by !== me && !h.has(n.id)).length;
 }
 function updateBadge() {
   const b = document.querySelector('.nav button[data-view="notes"] .nav-badge');
@@ -78,7 +81,7 @@ function renderList() {
     return `${sep}<div class="note ${mine ? 'mine' : 'theirs'}">
       ${mine ? '' : `<div class="note-name">${esc(n.by || 'לא ידוע')}</div>`}
       <div class="note-bubble">${esc(n.text)}<span class="note-time">${when(n.at)}</span>
-        ${mine ? `<button class="note-del" data-act="noteDel" data-id="${esc(n.id)}" aria-label="מחק הודעה"><i class="ti ti-trash"></i></button>` : ''}</div>
+        <button class="note-del" data-act="noteDel" data-id="${esc(n.id)}" aria-label="מחק הודעה"><i class="ti ti-trash"></i></button></div>
     </div>`;
   }).join('');
   box.scrollTop = box.scrollHeight;
@@ -111,11 +114,37 @@ export function renderNotes(main) {
   });
 }
 
+// Ask: delete for everyone (default) or only on this phone
+function askDelete() {
+  return new Promise((resolve) => {
+    let d = $('#noteDelDialog');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'noteDelDialog';
+      d.innerHTML = `<form method="dialog" class="doc-form note-del-form"><h2>מחיקת הודעה</h2>
+        <label class="nd-opt"><input type="radio" name="who" value="all" checked> <span><b>מחק אצל כולם</b><small>ההודעה תיעלם מכל הטלפונים</small></span></label>
+        <label class="nd-opt"><input type="radio" name="who" value="me"> <span><b>מחק רק אצלי</b><small>אצל השאר היא תישאר</small></span></label>
+        <div class="dialog-actions"><button value="ok" class="primary nd-del"><i class="ti ti-trash"></i> מחק</button><button value="cancel" class="ghost">ביטול</button></div></form>`;
+      document.body.appendChild(d);
+    }
+    d.querySelector('input[value=all]').checked = true;
+    d.onclose = () => resolve(d.returnValue === 'ok' ? d.querySelector('input[name=who]:checked').value : null);
+    d.returnValue = '';
+    d.showModal();
+  });
+}
+
 export async function notesAction(act, el) {
   if (act !== 'noteDel') return false;
-  if (!confirm('למחוק את ההודעה?')) return true;
   const id = el.dataset.id;
-  if (cloud) { try { await cloud.F.deleteDoc(cloud.F.doc(cloud.col, id)); } catch (e) { console.error(e); ctx.toast('המחיקה נכשלה'); } }
+  const who = await askDelete();
+  if (!who) return true;
+  if (who === 'me') {
+    const h = hidden(); h.add(id); localStorage.setItem(HIDE_KEY, JSON.stringify([...h]));
+    renderList(); updateBadge(); ctx.toast('נמחקה אצלך');
+    return true;
+  }
+  if (cloud) { try { await cloud.F.deleteDoc(cloud.F.doc(cloud.col, id)); ctx.toast('נמחקה אצל כולם'); } catch (e) { console.error(e); ctx.toast('המחיקה נכשלה'); } }
   else { notes = notes.filter((n) => n.id !== id); localStorage.setItem(LS_KEY, JSON.stringify(notes)); renderList(); }
   return true;
 }

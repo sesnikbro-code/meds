@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F3F6F3">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=6.9">
+  <link rel="manifest" href="manifest.json?v=7.0">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=6.9">
+  <link rel="stylesheet" href="style.css?v=7.0">
 </head>
 <body class="locked">
   <header class="top">
@@ -117,8 +117,12 @@
 
   <dialog id="listDialog">
     <div class="list-wrap">
-      <h2>רשימת התרופות</h2>
+      <h2 id="listTitle">רשימת התרופות</h2>
       <div id="listBody"></div>
+      <div class="share-row" id="listShare" hidden>
+        <button type="button" class="share-wa" id="shareListWa"><i class="ti ti-brand-whatsapp"></i> הודעה בווטסאפ</button>
+        <button type="button" class="share-pdf" id="shareListPdf"><i class="ti ti-file-type-pdf"></i> שליחת PDF</button>
+      </div>
       <div class="dialog-actions">
         <button type="button" class="primary" id="closeList">סגור</button>
         <button type="button" class="ghost" id="printList"><i class="ti ti-printer"></i> הדפס</button>
@@ -192,9 +196,9 @@
     <div id="reportHistory" class="rp-history"></div>
     <div id="reportBody" class="rp-body"></div>
     <div class="rp-actions">
-      <button type="button" class="primary wa" id="reportWa"><i class="ti ti-brand-whatsapp"></i> ווטסאפ</button>
-      <button type="button" class="primary" id="reportPdf"><i class="ti ti-file-type-pdf"></i> PDF</button>
-      <button type="button" class="secondary" id="reportCopy"><i class="ti ti-copy"></i> העתק</button>
+      <button type="button" class="share-wa" id="reportWa"><i class="ti ti-brand-whatsapp"></i> הודעה בווטסאפ</button>
+      <button type="button" class="share-pdf" id="reportPdf"><i class="ti ti-file-type-pdf"></i> שליחת PDF</button>
+      <button type="button" class="secondary rp-copy" id="reportCopy" aria-label="העתק"><i class="ti ti-copy"></i></button>
     </div>
   </dialog>
 
@@ -225,9 +229,12 @@
       <h2>תצוגה מקדימה – כך תיראה ההודעה</h2>
       <div id="stockPreviewText" class="wa-preview"></div>
       <div class="dialog-actions">
-        <button type="button" class="primary wa-btn" id="spSend"><i class="ti ti-brand-whatsapp"></i> שלח בווטסאפ</button>
         <button type="button" class="secondary" id="spCopy"><i class="ti ti-copy"></i> העתק</button>
         <button type="button" class="ghost" id="spClose">סגור</button>
+      </div>
+      <div class="share-row">
+        <button type="button" class="share-wa" id="spSend"><i class="ti ti-brand-whatsapp"></i> הודעה בווטסאפ</button>
+        <button type="button" class="share-pdf" data-act="stockPdf"><i class="ti ti-file-type-pdf"></i> שליחת PDF</button>
       </div>
     </div>
   </dialog>
@@ -287,6 +294,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=6.9"></script>
+  <script type="module" src="app.js?v=7.0"></script>
 </body>
 </html>

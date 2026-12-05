@@ -62,7 +62,9 @@ export function renderStock(main) {
   });
   const counted = meds.filter((m) => m.stock != null);
   const notCounted = meds.filter((m) => m.stock == null);
-  let html = `<button class="primary full-list wa-btn" data-act="stockShare"><i class="ti ti-brand-whatsapp"></i> דוח מלאי עדכני לווטסאפ</button>
+  let html = `<div class="share-title">דוח מלאי עדכני</div><div class="share-row">
+      <button class="share-wa" data-act="stockShare"><i class="ti ti-brand-whatsapp"></i> הודעה בווטסאפ</button>
+      <button class="share-pdf" data-act="stockPdf"><i class="ti ti-file-type-pdf"></i> שליחת PDF</button></div>
     <button class="link-btn preview-link" data-act="stockPreview"><i class="ti ti-eye"></i> תצוגה מקדימה לפני שליחה</button><div class="stock-intro">המלאי יורד לבד בכל "לקחתי" ו"נתתי", ומתעדכן אצל כולם. כשמשהו עומד להיגמר, מופיעה התראה.</div>`;
   if (!meds.length) html += `<div class="empty">אין עדיין תרופות</div>`;
   for (const m of counted) {
@@ -148,6 +150,11 @@ function previewStock() {
 
 export function stockAction(act, el) {
   if (act === 'stockShare') { shareStock(); return true; }
+  if (act === 'stockPdf') {
+    const html = '<div class="wa-preview pdf-text">' + ctx.esc(stockText()).replace(/\*([^*\n]+)\*/g, '<b>$1</b>') + '</div>';
+    ctx.sharePdf({ title: 'מלאי תרופות – אבא', html, file: 'מלאי תרופות אבא' });
+    return true;
+  }
   if (act === 'stockPreview') { previewStock(); return true; }
   const m = ctx.S.meds[el.dataset.med];
   if (act === 'stockEdit') { openStock(el.dataset.med); return true; }

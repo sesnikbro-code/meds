@@ -2,10 +2,10 @@ import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
 import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
-import { initReport, openReport, setSends, shareWeeklyPdf } from './report.js?v=6.9';
-import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=6.9';
+import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=7.0';
+import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=7.0';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=6.9';
-import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=6.4';
+import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=7.0';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -37,7 +37,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '6.9'; // also update ?v= in index.html
+const APP_VERSION = '7.0'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -468,14 +468,14 @@ function weeklySummary() {
     html += missed.reverse().map((x) => `<li><b>${esc(x.med.name)}</b> · ${esc(amount(x.med, x.med.dose || 1))} · ${dayName(x.d)} ב-${x.time}</li>`).join('');
     html += `</ul>`;
   }
-  return html + `<div class="sum-actions"><button class="secondary small-btn" data-act="weeklyPdf"><i class="ti ti-file-type-pdf"></i> שלח PDF</button></div></div>`;
+  return html + `<div class="share-row"><button class="share-wa" data-act="weeklyWa"><i class="ti ti-brand-whatsapp"></i> הודעה בווטסאפ</button><button class="share-pdf" data-act="weeklyPdf"><i class="ti ti-file-type-pdf"></i> שליחת PDF</button></div></div>`;
 }
 
 function renderMeds() {
   const meds = activeMeds();
   const top = renderDoctors() + `<div class="sec-head"><h2>תרופות</h2></div>`;
   if (!meds.length) { main.innerHTML = top + emptyState(); return; }
-  main.innerHTML = top + `<button class="primary full-list" data-act="report"><i class="ti ti-report-medical"></i> סיכום לרופא / שליחה בווטסאפ</button><button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
+  main.innerHTML = top + `<button class="primary full-list" data-act="report"><i class="ti ti-report-medical"></i> סיכום לרופא / שליחה בווטסאפ</button><div class="btn-row"><button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button><button class="secondary full-list" data-act="weekDetail"><i class="ti ti-calendar-week"></i> פירוט 7 ימים</button></div>` + meds.map((m) => {
     const times = (m.times || []).slice().sort();
     const perDay = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
     const freq = (m.prn ? 'לפי הצורך' : repeatText(m) || perDay) + (m.withMed && S.meds[m.withMed] ? ` · רק בימים של ${S.meds[m.withMed].name}` : '');
@@ -615,6 +615,7 @@ document.addEventListener('click', async (ev) => {
   }
   else if (act === 'edit') openMed(el.dataset.med);
   else if (act === 'fullList') openFullList();
+  else if (act === 'weekDetail') openWeekDetail();
   else if (act === 'share') shareLink(el.dataset.link);
   else if (act === 'joinCode') {
     const c = prompt('הקלד את קוד המשפחה מהטלפון השני:');
@@ -626,6 +627,7 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'prnGive') openPrn(el.dataset.med);
   else if (act === 'report') openReport();
   else if (act === 'weeklyPdf') shareWeeklyPdf(el.closest('.summary').outerHTML);
+  else if (act === 'weeklyWa') { window.open('https://wa.me/?text=' + encodeURIComponent('*סיכום שבועי – אבא*\n' + (() => { const c = el.closest('.summary').cloneNode(true); c.querySelectorAll('.sum-pct, .share-row, .week-meter').forEach((x) => x.remove()); document.body.appendChild(c); const t = c.innerText; c.remove(); return t; })().replace(/\n{3,}/g, '\n\n').trim() + `\n\nנשלח ע"י ${deviceName() || 'לא ידוע'}`), '_blank'); }
   else if (act === 'prnDel') prnDelete(el.dataset.key);
   else if (act === 'doUpdate') hardUpdate();
   else if (act === 'checkUpdate') { if (await checkUpdate(true)) hardUpdate(); }
@@ -672,9 +674,81 @@ function openFullList() {
       <div class="sub">${esc(amount(m, m.dose || 1))} בדרך כלל${m.note ? ` · ${esc(m.note)}` : ''}</div>
       ${m.instr ? `<div class="instr-text">${esc(m.instr)}${m.instrBy ? ` <span class="instr-by">(${esc(m.instrBy)})</span>` : ''}</div>` : ''}
     </li>`).join('') + `</ol>`;
+  $('#listTitle').textContent = 'רשימת התרופות';
+  $('#listShare').hidden = true;
   $('#listBody').innerHTML = html || '<p>אין תרופות פעילות</p>';
   $('#listDialog').showModal();
 }
+// ---------- last 7 days, day by day, with chemo days marked ----------
+const CHEMO_RE = /כימו|קפסיטבין|קסלודה|capecitabin|xeloda/i;
+function chemoMed() {
+  return Object.values(S.meds).find((m) => !m.prn && CHEMO_RE.test(`${m.name} ${m.purpose || ''}`));
+}
+function chemoTag(cm, date) {
+  if (!cm) return null;
+  const on = dueOn(cm, date);
+  const d0 = new Date(date + 'T12:00');
+  let back = 0, fwd = 0;
+  while (back < 60 && dueOn(cm, ymd(addDays(d0, -(back + 1)))) === on) back++;
+  while (fwd < 60 && dueOn(cm, ymd(addDays(d0, fwd + 1))) === on) fwd++;
+  const n = back + 1, total = back + fwd + 1;
+  const of = fwd < 60 ? ` מתוך ${total}` : '';
+  if (on) return { on, text: `יום כימו ${n}${of}` };
+  if (back >= 60) return { on, text: 'לא יום כימו' };
+  return { on, text: `הפסקה מכימו · יום ${n}${of}` };
+}
+function weekDetailData() {
+  const today = new Date(), cm = chemoMed();
+  const vit = allVitals();
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(today, -i), date = ymd(d);
+    const doses = slotsFor(date).filter((x) => isLate(date, x.time)).map((x) => ({ ...x, e: S.log[keyOf(date, x.med.id, x.time)] }));
+    const prn = Object.values(S.log).filter((e) => e.prn && e.date === date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    const vitals = vit.filter((v) => ymd(new Date(v.at)) === date).reverse();
+    days.push({ d, date, chemo: chemoTag(cm, date), doses, prn, vitals });
+  }
+  return { days, cm };
+}
+const dayLabel = (d) => `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}${ymd(d) === ymd(new Date()) ? ' (היום)' : ''}`;
+function openWeekDetail() {
+  const { days, cm } = weekDetailData();
+  let html = cm ? '' : '<p class="sub">לא מצאתי תרופת כימו ברשימה (קפסיטבין / קסלודה), אז הימים לא מסומנים.</p>';
+  for (const x of days) {
+    const missed = x.doses.filter((y) => !y.e).length;
+    html += `<div class="wd-day${x.chemo?.on ? ' chemo' : ''}"><div class="wd-head"><b>${dayLabel(x.d)}</b>
+      ${x.chemo ? `<span class="wd-tag${x.chemo.on ? ' on' : ''}">${x.chemo.text}</span>` : ''}</div>`;
+    if (!x.doses.length && !x.prn.length && !x.vitals.length) html += '<div class="sub">אין רישומים</div>';
+    else {
+      html += `<div class="sub">${x.doses.length - missed} מתוך ${x.doses.length} נלקחו${missed ? ` · <span class="wd-miss">${missed} לא נלקחו</span>` : ''}</div><ul class="wd-list">`;
+      html += x.doses.map((y) => `<li class="${y.e ? 'ok' : 'miss'}"><i class="ti ti-${y.e ? 'check' : 'x'}"></i> ${y.time} <b>${esc(y.med.name)}</b>${y.e ? ` · ${y.e.at ? hmOf(y.e.at) : ''}${y.e.by ? ` ${esc(y.e.by)}` : ''}` : ' · לא נלקח'}</li>`).join('');
+      html += x.prn.map((e) => `<li class="prn"><i class="ti ti-plus"></i> ${esc(e.time || '')} <b>${esc(S.meds[e.medId]?.name || 'לפי הצורך')}</b> · ${esc(String(e.amount ?? ''))} לפי הצורך${e.by ? ` · ${esc(e.by)}` : ''}${e.note ? ` · ${esc(e.note)}` : ''}</li>`).join('');
+      html += x.vitals.map((v) => `<li class="vit"><i class="ti ti-heart-rate-monitor"></i> ${hmOf(v.at)} ${VTYPES.map((t) => vText(v, t) ? `${t.label} ${esc(vText(v, t))}` : '').filter(Boolean).join(' · ')}${v.note ? ` · ${esc(v.note)}` : ''}</li>`).join('');
+      html += '</ul>';
+    }
+    html += '</div>';
+  }
+  $('#listTitle').textContent = 'פירוט 7 ימים אחרונים';
+  $('#listBody').innerHTML = html;
+  $('#listShare').hidden = false;
+  $('#listDialog').showModal();
+}
+function weekDetailText() {
+  const { days } = weekDetailData();
+  let t = 'פירוט 7 ימים אחרונים\n';
+  for (const x of days) {
+    t += `\n${dayLabel(x.d)}${x.chemo ? ` - ${x.chemo.text}` : ''}\n`;
+    if (!x.doses.length && !x.prn.length && !x.vitals.length) { t += 'אין רישומים\n'; continue; }
+    const missed = x.doses.filter((y) => !y.e);
+    t += `נלקחו ${x.doses.length - missed.length} מתוך ${x.doses.length}\n`;
+    for (const y of missed) t += `- לא נלקח: ${y.med.name} ${y.time}\n`;
+    for (const e of x.prn) t += `- לפי הצורך: ${S.meds[e.medId]?.name || ''} ${e.amount ?? ''} ב-${e.time || ''}${e.note ? ` (${e.note})` : ''}\n`;
+    for (const v of x.vitals) t += `- מדדים ${hmOf(v.at)}: ${VTYPES.map((ty) => vText(v, ty) ? `${ty.label} ${vText(v, ty)}` : '').filter(Boolean).join(', ')}\n`;
+  }
+  return t;
+}
+$('#shareListWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(weekDetailText() + `\nנשלח ע"י ${deviceName() || 'לא ידוע'}`), '_blank');
+$('#shareListPdf').onclick = () => sharePdf({ title: 'פירוט 7 ימים אחרונים – אבא', html: $('#listBody').innerHTML, file: 'פירוט שבוע אבא', kind: 'detail' });
 $('#closeList').onclick = () => $('#listDialog').close();
 $('#printList').onclick = () => window.print();
 
@@ -907,7 +981,7 @@ $('#lockForm').addEventListener('submit', async (ev) => {
 let sendsCol = null;
 initVitals({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'vitals' || view === 'home', rerender: () => render() });
 initNotes({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'notes', rerender: () => render() });
-initStock({ deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => remindersOff(), ymd, addDays });
+initStock({ sharePdf, deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => remindersOff(), ymd, addDays });
 initReport({ vitals: () => allVitals(), VTYPES, vText, deviceName: () => deviceName(),
   logSend(entry) {
     if (sendsCol) store.F.addDoc(sendsCol, entry).catch(console.error);
