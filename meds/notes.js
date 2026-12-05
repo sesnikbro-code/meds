@@ -29,6 +29,7 @@ export function connectNotesCloud(store) {
 
 function sorted() { return notes.slice().sort((a, b) => a.at - b.at); }
 
+export function unreadCount() { return ctx ? unread() : 0; }
 function unread() {
   const seen = Number(localStorage.getItem(SEEN_KEY) || 0);
   const me = ctx.deviceName();

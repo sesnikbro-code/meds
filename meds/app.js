@@ -2,9 +2,10 @@ import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
 import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
-import { initReport, openReport, setSends, shareWeeklyPdf } from './report.js?v=6.6';
-import { initNotes, renderNotes, notesAction, connectNotesCloud } from './notes.js?v=6.8';
-import { initStock, renderStock, stockAction, stockBanner, checkLowStock } from './stock.js?v=6.4';
+import { initReport, openReport, setSends, shareWeeklyPdf } from './report.js?v=6.9';
+import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=6.9';
+import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=6.9';
+import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=6.4';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -36,7 +37,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '6.8'; // also update ?v= in index.html
+const APP_VERSION = '6.9'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -181,7 +182,7 @@ $('#ver').addEventListener('click', async () => { if (newVersion || await checkU
 
 // ---------- state ----------
 let S = { meds: {}, log: {} };
-let view = 'today';
+let view = 'home';
 let dayOffset = 0;
 let sync = { mode: 'local', status: 'ok', msg: '' };
 let store;
@@ -239,18 +240,43 @@ function isLate(date, time) {
   return date < today || (date === today && time <= nowHM());
 }
 
+// ---------- home screen: app-style tiles ----------
+function renderHome() {
+  const today = ymd(new Date());
+  const pending = slotsFor(today).filter((s) => isLate(today, s.time) && !S.log[keyOf(today, s.med.id, s.time)]).length;
+  const low = lowMeds().length;
+  const unread = unreadCount();
+  const docsNext = loadDoctors().filter((d) => d.date && d.date >= today).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
+  const now = new Date();
+  const tiles = [
+    { v: 'today', icon: 'ti-list-check', label: 'היום', c: 't-green', badge: pending, sub: pending ? `${pending} לא נלקחו` : 'הכל בסדר' },
+    { v: 'notes', icon: 'ti-message-circle', label: 'הודעות', c: 't-teal', dot: unread > 0 },
+    { v: 'vitals', icon: 'ti-heart-rate-monitor', label: 'מדדים', c: 't-coral', sub: latestBp() },
+    { v: 'meds', icon: 'ti-stethoscope', label: 'טיפול', c: 't-blue', sub: docsNext ? `פגישה ${docsNext.date === today ? 'היום' : docsNext.date.split('-').reverse().slice(0, 2).join('.')}` : '' },
+    { v: 'stock', icon: 'ti-package', label: 'מלאי', c: 't-amber', badge: low, sub: low ? `${low} חוסרים` : '' },
+    { v: 'progress', icon: 'ti-chart-bar', label: 'התקדמות', c: 't-purple' },
+    { v: 'docs', icon: 'ti-file-description', label: 'סיכומים', c: 't-gray' },
+    { v: 'settings', icon: 'ti-settings', label: 'הגדרות', c: 't-slate' },
+  ];
+  main.innerHTML = `<div class="home-date">יום ${DAYS[now.getDay()]} · ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}${deviceName() ? ` · שלום ${esc(deviceName())}` : ''}</div>
+    ${updateBanner()}${stockBanner()}
+    <div class="home-grid">${tiles.map((t) => `<button class="home-tile" data-act="go" data-view="${t.v}">
+      <span class="home-ic ${t.c}"><i class="ti ${t.icon}"></i>${t.badge ? `<b class="home-badge">${t.badge > 9 ? '9+' : t.badge}</b>` : t.dot ? '<b class="home-badge dot"></b>' : ''}</span>
+      <span class="home-label">${t.label}</span>${t.sub ? `<span class="home-sub">${esc(t.sub)}</span>` : ''}</button>`).join('')}</div>`;
+}
+
 // ---------- rendering ----------
 const main = $('#main');
 
 function render() {
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-  $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' || view === 'notes' ? 'none' : '';
-  const titles = { notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
+  document.body.classList.toggle('home-view', view === 'home');
+  $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' || view === 'notes' || view === 'home' || view === 'vitals' ? 'none' : '';
+  const titles = { home: 'ניהול תרופות אבא', vitals: 'מדדים', notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
   $('#title').textContent = titles[view];
-  $('#topActions').innerHTML = view === 'settings'
-    ? `<button class="icon-btn" data-act="back" aria-label="חזרה"><i class="ti ti-arrow-right"></i></button>`
-    : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`;
-  ({ notes: () => renderNotes(main), today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
+  $('#topActions').innerHTML = (view === 'home' ? '' : `<button class="icon-btn" data-act="home" aria-label="מסך הבית"><i class="ti ti-home"></i></button>`)
+    + (view === 'settings' ? '' : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`);
+  ({ home: renderHome, vitals: () => renderVitals(main), notes: () => renderNotes(main), today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
 }
 
 function syncBanner() {
@@ -572,8 +598,11 @@ document.addEventListener('click', async (ev) => {
   if (act?.startsWith('stock') && stockAction(act, el)) return;
   if (act === 'noteDel') { await notesAction(act, el); return; }
   if (act === 'goStock') { view = 'stock'; render(); return; }
+  if (act?.startsWith('v') && await vitalsAction(act, el)) return;
+  if (act === 'go') { view = el.dataset.view; dayOffset = 0; render(); window.scrollTo(0, 0); return; }
+  if (act === 'home') { view = 'home'; render(); window.scrollTo(0, 0); return; }
   if (act === 'settings') { view = 'settings'; render(); }
-  else if (act === 'back') { view = 'today'; render(); }
+  else if (act === 'back') { view = 'home'; render(); }
   else if (act === 'day') { dayOffset += Number(el.dataset.d); render(); }
   else if (act === 'toggle') { toggleDose(el.dataset.med, el.dataset.time); }
   else if (act === 'all') {
@@ -876,9 +905,10 @@ $('#lockForm').addEventListener('submit', async (ev) => {
 });
 
 let sendsCol = null;
+initVitals({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'vitals' || view === 'home', rerender: () => render() });
 initNotes({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'notes', rerender: () => render() });
 initStock({ deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => remindersOff(), ymd, addDays });
-initReport({ deviceName: () => deviceName(),
+initReport({ vitals: () => allVitals(), VTYPES, vText, deviceName: () => deviceName(),
   logSend(entry) {
     if (sendsCol) store.F.addDoc(sendsCol, entry).catch(console.error);
     else { const l = LS.get('sends', []); l.push(entry); LS.set('sends', l.slice(-50)); setSends(l); }
@@ -935,6 +965,7 @@ async function start() {
       connectDoctorsCloud(store);
       connectDocsCloud(store);
       connectNotesCloud(store);
+      connectVitalsCloud(store);
       sendsCol = store.F.collection(store.family, 'sends');
       store.F.onSnapshot(sendsCol, (snap) => setSends(snap.docs.map((d) => d.data())), console.error);
     } catch (e) {

@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F3F6F3">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=6.8">
+  <link rel="manifest" href="manifest.json?v=6.9">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=6.8">
+  <link rel="stylesheet" href="style.css?v=6.9">
 </head>
 <body class="locked">
   <header class="top">
@@ -24,6 +24,7 @@
 
   <nav class="nav">
     <button data-view="notes" type="button"><i class="ti ti-message-circle"></i><span>הודעות</span><b class="nav-badge" hidden></b></button>
+    <button data-view="vitals" type="button"><i class="ti ti-heart-rate-monitor"></i><span>מדדים</span></button>
     <button data-view="today" type="button"><i class="ti ti-list-check"></i><span>היום</span></button>
     <button data-view="progress" type="button"><i class="ti ti-chart-bar"></i><span>התקדמות</span></button>
     <button data-view="meds" type="button"><i class="ti ti-stethoscope"></i><span>טיפול</span></button>
@@ -232,6 +233,25 @@
   </dialog>
 
   <input type="file" id="docFiles" accept="image/*" multiple hidden>
+  <dialog id="vitalsDialog">
+    <form id="vitalsForm" class="doc-form">
+      <h2>רישום מדידה</h2>
+      <p class="sub">ממלאים רק מה שנמדד. התאריך והשעה נכנסים לבד.</p>
+      <div class="v-form-grid">
+        <label>לחץ דם עליון<input name="sys" type="number" inputmode="numeric" placeholder="120"></label>
+        <label>לחץ דם תחתון<input name="dia" type="number" inputmode="numeric" placeholder="80"></label>
+        <label>דופק<input name="pulse" type="number" inputmode="numeric" placeholder="72"></label>
+        <label>סטורציה %<input name="sat" type="number" inputmode="numeric" placeholder="96"></label>
+        <label>סוכר<input name="sugar" type="number" inputmode="numeric" placeholder="110"></label>
+        <label>חמצן ליטר/דקה<input name="o2" type="number" inputmode="decimal" step="0.5" placeholder="2"></label>
+        <label>חום<input name="temp" type="number" inputmode="decimal" step="0.1" placeholder="36.8"></label>
+      </div>
+      <label>הערה<input name="note" type="text" placeholder="לא חובה"></label>
+      <div class="v-form-grid"><label>תאריך<input name="date" type="date"></label><label>שעה<input name="time" type="time"></label></div>
+      <p class="form-error" id="vError"></p>
+      <div class="dialog-actions"><button type="submit" class="primary">שמור</button><button type="button" id="vCancel">ביטול</button></div>
+    </form>
+  </dialog>
   <dialog id="docDialog">
     <form id="docForm" class="doc-form">
       <h2>סיכום רופא חדש</h2>
@@ -267,6 +287,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=6.8"></script>
+  <script type="module" src="app.js?v=6.9"></script>
 </body>
 </html>
