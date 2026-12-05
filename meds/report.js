@@ -8,6 +8,29 @@ const $ = (s) => document.querySelector(s);
 const dmy = (s) => (s ? s.split('-').reverse().join('.') : '');
 const short = (s) => { const [, m, d] = s.split('-'); return `${Number(d)}.${Number(m)}`; };
 
+// An imaginary hand-written signature, always the same for the same name.
+function signature(name) {
+  let seed = 0;
+  for (const ch of name) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const W = 130, mid = 26;
+  let x = 6, y = mid + (rnd() - 0.5) * 8;
+  let d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
+  const loops = 4 + Math.floor(rnd() * 3);
+  for (let i = 0; i < loops; i++) {
+    const step = (W - 30) / loops;
+    const up = 10 + rnd() * 14, down = 6 + rnd() * 10;
+    const x1 = x + step * 0.3, x2 = x + step * (0.5 + rnd() * 0.3), nx = x + step;
+    const ny = mid + (rnd() - 0.5) * 10;
+    d += ` C${x1.toFixed(1)} ${(mid - up).toFixed(1)} ${(x2 - step * 0.6).toFixed(1)} ${(mid + down).toFixed(1)} ${x2.toFixed(1)} ${(mid - up * 0.4).toFixed(1)}`;
+    d += ` S${(nx - step * 0.2).toFixed(1)} ${(ny + down * 0.6).toFixed(1)} ${nx.toFixed(1)} ${ny.toFixed(1)}`;
+    x = nx; y = ny;
+  }
+  const tail = ` C${(x + 8).toFixed(1)} ${(y + 6).toFixed(1)} ${(x + 14).toFixed(1)} ${(y - 4).toFixed(1)} ${(W - 4).toFixed(1)} ${(mid - 8 - rnd() * 6).toFixed(1)}`;
+  const flourish = `M${(10 + rnd() * 10).toFixed(1)} ${(mid + 12).toFixed(1)} Q${(W / 2).toFixed(1)} ${(mid + 20 + rnd() * 4).toFixed(1)} ${(W - 20 - rnd() * 10).toFixed(1)} ${(mid + 9).toFixed(1)}`;
+  return `<svg class="sig" viewBox="0 0 ${W} 50" width="${W}" height="50" aria-label="חתימה"><path d="${d}${tail}" fill="none" stroke="#1a2f6b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="${flourish}" fill="none" stroke="#1a2f6b" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+}
+
 function build() {
   const { S, esc, amount, ymd, addDays, slotsFor, keyOf, isLate, repeatText, activeMeds, loadDoctors, DAYS, apptText } = ctx;
   const today = new Date();
@@ -22,7 +45,7 @@ function build() {
   const now = new Date();
   const stampTime = `${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   H.push(`<div class="rp-head"><div><h2>סיכום טיפול – אבא</h2><div class="rp-range">${range} (${days} ימים)</div></div>
-    <div class="rp-stamp"><div class="st-label">נשלח ע"י</div><div class="st-name">${esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div>`);
+    <div class="rp-sign">${signature(sender)}<div class="rp-stamp"><div class="st-name">${esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div></div>`);
   T.push(`*סיכום טיפול – אבא*`, `${range} (${days} ימים)`, `נשלח ע"י: ${sender} · ${stampTime}`, '');
 
   // 1. medication list
@@ -106,7 +129,6 @@ function build() {
     }
     H.push('</table>');
   }
-  H.push(`<div class="rp-foot">הופק באפליקציית ניהול תרופות אבא · ${dmy(ymd(today))}</div>`);
   return { html: H.join(''), text: T.join('\n').trim() };
 }
 

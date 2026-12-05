@@ -321,3 +321,5 @@ table.rp .small, .rp-note { font-size: 12px; color: #555; }
 .logged-as { font-size: 18px; display: flex; align-items: center; gap: 6px; margin: 0 0 4px; }
 .tap { cursor: pointer; }
 .edit-hint { font-size: 14px; color: var(--muted); vertical-align: middle; }
+.rp-sign { display: flex; align-items: center; gap: 4px; flex: none; }
+.rp-sign .sig { transform: rotate(-4deg); }
