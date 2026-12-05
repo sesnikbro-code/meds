@@ -293,13 +293,13 @@ html, body { overscroll-behavior-y: contain; }
 .rp-days button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 14px; }
 .rp-days button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .rp-body { flex: 1; overflow: auto; padding: 14px; background: #fff; color: #222; }
-.rp-head h2 { margin: 0; font-size: 20px; color: #002776; }
+.rp-head h2 { margin: 0; font-size: 20px; color: #111; }
 .rp-range { color: #555; font-size: 14px; margin-bottom: 6px; }
-.rp-body h3 { font-size: 16px; margin: 16px 0 6px; color: #002776; border-bottom: 2px solid #FFDF00; padding-bottom: 3px; }
-table.rp { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.rp th { background: #EAF1FB; color: #002776; text-align: start; padding: 5px 6px; border: 1px solid #D5E0F0; }
-table.rp td { padding: 5px 6px; border: 1px solid #E4E8EE; vertical-align: top; }
-table.rp tr.sum td { background: #F7F9FC; font-weight: 700; }
+.rp-body h3 { font-size: 16px; margin: 18px 0 6px; color: #111; border-bottom: 1px solid #bbb; padding-bottom: 3px; }
+table.rp { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.rp th { background: none; color: #111; font-weight: 700; text-align: start; padding: 6px; border: 1px solid #999; }
+table.rp td { padding: 6px; border: 1px solid #bbb; vertical-align: top; }
+table.rp tr.sum td { background: none; font-weight: 700; }
 table.rp td.bad { color: #B42318; font-weight: 700; } table.rp td.ok { color: #1E7A3C; }
 table.rp .small, .rp-note { font-size: 12px; color: #555; }
 .rp-note { margin-top: 4px; }

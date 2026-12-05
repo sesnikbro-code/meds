@@ -7,6 +7,17 @@ const $ = (s) => document.querySelector(s);
 
 const dmy = (s) => (s ? s.split('-').reverse().join('.') : '');
 const short = (s) => { const [, m, d] = s.split('-'); return `${Number(d)}.${Number(m)}`; };
+// Consecutive days become a range: 29.11–2.12, 4.12
+function dayRanges(list) {
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    let j = i;
+    while (j + 1 < list.length && (new Date(list[j + 1] + 'T12:00') - new Date(list[j] + 'T12:00')) === 864e5) j++;
+    out.push(j > i + 1 ? `${short(list[i])} עד ${short(list[j])}` : j === i + 1 ? `${short(list[i])}, ${short(list[j])}` : short(list[i]));
+    i = j;
+  }
+  return out.join(', ');
+}
 
 // An imaginary hand-written signature, always the same for the same name.
 function signature(name) {
@@ -61,28 +72,25 @@ function build() {
   H.push('</table>');
   T.push('');
 
-  // 2. fixed doses: taken / missed per medication
-  H.push(`<h3>היענות לתרופות קבועות</h3><table class="rp"><tr><th>תרופה</th><th>נלקחו</th><th>פוספסו</th></tr>`);
-  T.push('*היענות*');
-  const missed = [];
+  // 2. fixed doses: per medication, how many taken / missed and on which days (no hours)
+  H.push(`<h3>מה נלקח ומה התפספס</h3><table class="rp"><tr><th>תרופה</th><th>נלקח</th><th>התפספס</th><th>ימים שהתפספס</th></tr>`);
+  T.push('*מה נלקח ומה התפספס*');
   let allDue = 0, allTaken = 0;
   for (const m of fixed) {
     let due = 0, taken = 0;
+    const missDays = [];
     for (const date of dates) for (const s of slotsFor(date)) {
       if (s.med.id !== m.id || !isLate(date, s.time)) continue;
       due++;
-      if (S.log[keyOf(date, m.id, s.time)]) taken++; else missed.push(`${short(date)} ${s.time} ${m.name}`);
+      if (S.log[keyOf(date, m.id, s.time)]) taken++; else if (!missDays.includes(date)) missDays.push(date);
     }
     if (!due) continue;
     allDue += due; allTaken += taken;
-    H.push(`<tr><td>${esc(m.name)}</td><td>${taken}/${due}</td><td class="${due - taken ? 'bad' : 'ok'}">${due - taken}</td></tr>`);
-    T.push(`- ${m.name}: ${taken} מתוך ${due}${due - taken ? ` (פוספסו ${due - taken})` : ''}`);
+    const daysTxt = dayRanges(missDays);
+    H.push(`<tr><td>${esc(m.name)}</td><td>${taken} מתוך ${due}</td><td>${due - taken || '—'}</td><td>${daysTxt || '—'}</td></tr>`);
+    T.push(`- ${m.name}: נלקח ${taken} מתוך ${due}${due - taken ? ` · התפספס ${due - taken} (${daysTxt})` : ''}`);
   }
-  H.push(`<tr class="sum"><td>סה"כ</td><td>${allTaken}/${allDue}</td><td>${allDue - allTaken}</td></tr></table>`);
-  if (missed.length) {
-    H.push(`<div class="rp-note">לא נלקחו: ${missed.map(esc).join(' · ')}</div>`);
-    T.push(`לא נלקחו: ${missed.join(' · ')}`);
-  }
+  H.push(`<tr class="sum"><td>סה"כ</td><td>${allTaken} מתוך ${allDue}</td><td>${allDue - allTaken || '—'}</td><td></td></tr></table>`);
   T.push('');
 
   // 3. "as needed" (e.g. oxygen): every time it was given + total per day
