@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '3.3'; // also update ?v= in index.html
+const APP_VERSION = '3.4'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -79,11 +79,33 @@ function activeMeds() {
   return Object.values(S.meds).filter((m) => m.active !== false)
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
 }
+// Repeat: every day, or once a week / month / year counted from the start date.
+const REPEATS = { daily: 'כל יום', weekly: 'פעם בשבוע', monthly: 'פעם בחודש', yearly: 'פעם בשנה' };
+function dueOn(m, date) {
+  if (m.start && date < m.start) return false;
+  if (m.end && date > m.end) return false;
+  const r = m.repeat || 'daily';
+  if (r === 'daily' || !m.start) return true;
+  const d = new Date(date + 'T12:00'), s = new Date(m.start + 'T12:00');
+  if (r === 'weekly') return d.getDay() === s.getDay();
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const sameDay = d.getDate() === Math.min(s.getDate(), lastDay); // 31st → last day of shorter months
+  if (r === 'monthly') return sameDay;
+  if (r === 'yearly') return sameDay && d.getMonth() === s.getMonth();
+  return true;
+}
+function repeatText(m) {
+  const r = m.repeat || 'daily';
+  if (r === 'daily' || !m.start) return '';
+  const s = new Date(m.start + 'T12:00');
+  if (r === 'weekly') return `פעם בשבוע (יום ${DAYS[s.getDay()]})`;
+  if (r === 'monthly') return `פעם בחודש (ב-${s.getDate()} לחודש)`;
+  return `פעם בשנה (${s.getDate()}.${s.getMonth() + 1})`;
+}
 function slotsFor(date) {
   const out = [];
   for (const m of activeMeds()) {
-    if (m.start && date < m.start) continue;
-    if (m.end && date > m.end) continue;
+    if (!dueOn(m, date)) continue;
     for (const t of m.times || []) out.push({ time: t, med: m });
   }
   out.sort((a, b) => a.time.localeCompare(b.time) || a.med.name.localeCompare(b.med.name, 'he'));
@@ -213,7 +235,8 @@ function renderMeds() {
   if (!meds.length) { main.innerHTML = top + emptyState(); return; }
   main.innerHTML = top + `<button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
     const times = (m.times || []).slice().sort();
-    const freq = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
+    const perDay = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
+    const freq = repeatText(m) || perDay;
     const dmy = (s) => s ? s.split('-').reverse().join('.') : '';
     const today = ymd(new Date());
     const dates = `מתאריך ${dmy(m.start)}${m.end ? ` עד ${dmy(m.end)}` : ' · ללא תאריך הפסקה'}${m.end && m.end < today ? ' · הסתיים' : ''}`;
@@ -251,7 +274,8 @@ function renderProgress() {
         const date = ymd(d);
         let cls = '';
         if (S.log[keyOf(date, m.id, t)]) { cls = 'ok'; taken++; due++; }
-        else if ((!m.start || date >= m.start) && (!m.end || date <= m.end) && isLate(date, t)) { cls = 'bad'; due++; }
+        else if (dueOn(m, date) && isLate(date, t)) { cls = 'bad'; due++; }
+        else if (!dueOn(m, date)) cls = 'none';
         rows += `<span><i class="dot ${cls}" title="${date} ${t}"></i></span>`;
       }
     }
@@ -383,7 +407,7 @@ function openFullList() {
     html += `<h3>${label}</h3><ol class="plist">` + rows.map(({ m, t }) => `<li>
       <div class="pl-head"><b>${esc(m.name)}</b><span>${t}</span></div>
       <div class="pl-purpose">${m.purpose ? esc(m.purpose) : '<span class="muted">לא נרשם למה משמשת</span>'}</div>
-      <div class="sub">${esc(amount(m, m.dose || 1))}${m.note ? ` · ${esc(m.note)}` : ''}${m.end ? ` · עד ${m.end.split('-').reverse().join('.')}` : ''}</div>
+      <div class="sub">${esc(amount(m, m.dose || 1))}${repeatText(m) ? ` · ${repeatText(m)}` : ''}${m.note ? ` · ${esc(m.note)}` : ''}${m.end ? ` · עד ${m.end.split('-').reverse().join('.')}` : ''}</div>
       ${m.instr ? `<div class="instr-text">${esc(m.instr)}${m.instrBy ? ` <span class="instr-by">(${esc(m.instrBy)})</span>` : ''}</div>` : ''}
     </li>`).join('') + `</ol>`;
   }
@@ -422,12 +446,20 @@ function openMed(id = null) {
   form.instrBy.value = m?.instrBy || '';
   form.start.value = m?.start || ymd(new Date());
   form.end.value = m?.end || '';
+  form.repeat.value = m?.repeat || 'daily';
+  updateRepeatHint();
   $('#timesList').innerHTML = '';
   (m?.times?.length ? m.times.slice().sort() : ['08:00']).forEach(addTimeInput);
   dlg.showModal();
 }
 
 $('#addTime').onclick = () => addTimeInput('');
+function updateRepeatHint() {
+  const r = form.repeat.value;
+  $('#repeatHint').textContent = r === 'daily' ? '' : repeatText({ repeat: r, start: form.start.value || ymd(new Date()) }) + ' · לפי תאריך ההתחלה';
+}
+form.repeat.addEventListener('change', updateRepeatHint);
+form.start.addEventListener('change', updateRepeatHint);
 $('#durRow').onclick = (e) => {
   const b = e.target.closest('button[data-days]');
   if (!b) return;
@@ -463,6 +495,7 @@ form.addEventListener('submit', async (ev) => {
     instr: form.instr.value.trim(),
     instrBy: form.instrBy.value.trim(),
     start, end,
+    repeat: form.repeat.value || 'daily',
     active: true,
   };
   try { await store.saveMed(med); dlg.close(); toast(old ? 'התרופה עודכנה' : 'התרופה נוספה'); }

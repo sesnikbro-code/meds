@@ -42,6 +42,7 @@ public class Dose {
             String start = m.optString("start", ""), end = m.optString("end", "");
             if (!start.isEmpty() && date.compareTo(start) < 0) continue;
             if (!end.isEmpty() && !end.equals("null") && date.compareTo(end) > 0) continue;
+            if (!repeats(m.optString("repeat", "daily"), start, date)) continue;
             JSONArray times = m.optJSONArray("times");
             if (times == null) continue;
             for (int t = 0; t < times.length(); t++) {
@@ -58,10 +59,26 @@ public class Dose {
         return out;
     }
 
+    /** Weekly / monthly / yearly medications, counted from the start date (same rule as the web app). */
+    static boolean repeats(String r, String start, String date) {
+        if (r == null || r.equals("daily") || start == null || start.isEmpty()) return true;
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            Calendar d = Calendar.getInstance(), s = Calendar.getInstance();
+            d.setTime(f.parse(date)); s.setTime(f.parse(start));
+            if (r.equals("weekly")) return d.get(Calendar.DAY_OF_WEEK) == s.get(Calendar.DAY_OF_WEEK);
+            int last = d.getActualMaximum(Calendar.DAY_OF_MONTH);
+            boolean sameDay = d.get(Calendar.DAY_OF_MONTH) == Math.min(s.get(Calendar.DAY_OF_MONTH), last);
+            if (r.equals("monthly")) return sameDay;
+            if (r.equals("yearly")) return sameDay && d.get(Calendar.MONTH) == s.get(Calendar.MONTH);
+        } catch (Exception e) { return true; }
+        return true;
+    }
+
     /** The next moment (after now) when any medication is due: [millis, date, time] or null. */
     static Object[] next(JSONArray meds) {
         Calendar now = Calendar.getInstance();
-        for (int day = 0; day < 8; day++) {
+        for (int day = 0; day < 370; day++) {
             Calendar c = Calendar.getInstance();
             c.add(Calendar.DAY_OF_YEAR, day);
             String date = ymd(c);

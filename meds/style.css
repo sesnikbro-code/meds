@@ -250,3 +250,5 @@ textarea { font: inherit; resize: vertical; }
 .dr-del { color: var(--bad-dark); flex: none; }
 .save-btn { white-space: nowrap; }
 .big-save { flex: 1; font-size: 17px; padding: 12px 18px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.repeat-hint { display: block; font-size: 13px; color: var(--accent); margin-top: 4px; }
+.dot.none { opacity: .25; }

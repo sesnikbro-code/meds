@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FBF4F7">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=3.3">
+  <link rel="manifest" href="manifest.json?v=3.4">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=3.3">
+  <link rel="stylesheet" href="style.css?v=3.4">
 </head>
 <body class="locked">
   <header class="top">
@@ -63,6 +63,15 @@
       <div class="field-label">שעות</div>
       <div id="timesList" class="times"></div>
       <button type="button" class="link-btn" id="addTime"><i class="ti ti-plus"></i> הוסף שעה</button>
+      <label>חזרה
+        <select name="repeat">
+          <option value="daily">כל יום</option>
+          <option value="weekly">פעם בשבוע</option>
+          <option value="monthly">פעם בחודש</option>
+          <option value="yearly">פעם בשנה</option>
+        </select>
+        <span class="repeat-hint" id="repeatHint"></span>
+      </label>
       <div class="row2">
         <label>כמה נשארו בבית
           <input name="stock" type="number" min="0" step="0.5" placeholder="לא חובה">
@@ -171,6 +180,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=3.3"></script>
+  <script type="module" src="app.js?v=3.4"></script>
 </body>
 </html>
