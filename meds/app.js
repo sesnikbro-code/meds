@@ -37,7 +37,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '7.2'; // also update ?v= in index.html
+const APP_VERSION = '7.3'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -183,6 +183,34 @@ $('#ver').addEventListener('click', async () => { if (newVersion || await checkU
 // ---------- state ----------
 let S = { meds: {}, log: {} };
 let view = 'home';
+// Page history: every page remembers where you came from, back steps one page at a time until the home screen.
+// Uses the browser history, so the phone's own back button/gesture works the same way.
+const navDepth = () => history.state?.depth || 0;
+function go(v) {
+  if (!v || v === view) return;
+  view = v; dayOffset = 0;
+  history.pushState({ view: v, depth: navDepth() + 1 }, '');
+  render(); window.scrollTo(0, 0);
+}
+function goBack() {
+  if (navDepth() > 0) history.back();
+  else if (view !== 'home') { view = 'home'; render(); window.scrollTo(0, 0); }
+}
+function goHome() {
+  if (navDepth() > 0) history.go(-navDepth());
+  else { view = 'home'; render(); window.scrollTo(0, 0); }
+}
+history.replaceState({ view: 'home', depth: 0 }, '');
+window.addEventListener('popstate', (e) => {
+  const open = document.querySelector('dialog[open]');
+  if (open) { // phone back with a window open: close the window, stay on the page
+    open.close();
+    history.pushState({ view, depth: navDepth() + 1 }, '');
+    return;
+  }
+  view = e.state?.view || 'home'; dayOffset = 0;
+  render(); window.scrollTo(0, 0);
+});
 let dayOffset = 0;
 let sync = { mode: 'local', status: 'ok', msg: '' };
 let store;
@@ -274,7 +302,7 @@ function render() {
   $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' || view === 'notes' || view === 'home' || view === 'vitals' ? 'none' : '';
   const titles = { home: 'ניהול תרופות אבא', vitals: 'מדדים', notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
   $('#title').textContent = titles[view];
-  $('#topActions').innerHTML = (view === 'home' ? '' : `<button class="icon-btn" data-act="home" aria-label="מסך הבית"><i class="ti ti-home"></i></button>`)
+  $('#topActions').innerHTML = (view === 'home' ? '' : `<button class="icon-btn back-btn" data-act="back" aria-label="חזרה לדף הקודם"><i class="ti ti-arrow-right"></i><span>חזרה</span></button><button class="icon-btn" data-act="home" aria-label="מסך הבית"><i class="ti ti-home"></i></button>`)
     + (view === 'settings' ? '' : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`);
   ({ home: renderHome, vitals: () => renderVitals(main), notes: () => renderNotes(main), today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
 }
@@ -632,20 +660,20 @@ async function toggleDose(medId, time, forceOn = false) {
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act], .nav button');
   if (!el) return;
-  if (el.matches('.nav button')) { view = el.dataset.view; dayOffset = 0; render(); window.scrollTo(0, 0); return; }
+  if (el.matches('.nav button')) { go(el.dataset.view); return; }
   const act = el.dataset.act;
   if (act?.startsWith('doc') && await docsAction(act, el)) return;
-  if (act === 'drOpenView') { openDoctorCard(el.dataset.dr); view = 'meds'; render(); return; }
+  if (act === 'drOpenView') { openDoctorCard(el.dataset.dr); go('meds'); return; }
   if (act?.startsWith('dr') && doctorsAction(act, el)) return;
   if (act?.startsWith('stock') && stockAction(act, el)) return;
   if (act === 'noteDel') { await notesAction(act, el); return; }
-  if (act === 'goStock') { view = 'stock'; render(); return; }
+  if (act === 'goStock') { go('stock'); return; }
   if (act?.startsWith('v') && await vitalsAction(act, el)) return;
   if (act === 'fold') { toggleFold(el.dataset.key); return; }
-  if (act === 'go') { view = el.dataset.view; dayOffset = 0; render(); window.scrollTo(0, 0); return; }
-  if (act === 'home') { view = 'home'; render(); window.scrollTo(0, 0); return; }
-  if (act === 'settings') { view = 'settings'; render(); }
-  else if (act === 'back') { view = 'home'; render(); }
+  if (act === 'go') { go(el.dataset.view); return; }
+  if (act === 'home') { goHome(); return; }
+  if (act === 'back') { goBack(); return; }
+  if (act === 'settings') { go('settings'); }
   else if (act === 'day') { dayOffset += Number(el.dataset.d); render(); }
   else if (act === 'toggle') { toggleDose(el.dataset.med, el.dataset.time); }
   else if (act === 'all') {

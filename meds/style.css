@@ -534,3 +534,6 @@ body.home-view main { padding-bottom: 24px; }
 .part-head .part-times { color:#3F5E4B; }
 .part-head.late { background:#F3CDC8; color:#8E2A22; }
 .part-head.late .part-times { color:#9A4A42; }
+
+.back-btn { width:auto !important; padding:0 10px 0 8px !important; gap:3px; display:inline-flex !important; align-items:center; border-radius:999px !important; background:var(--tint) !important; color:var(--accent-dark) !important; font-size:14px; font-weight:600; }
+.back-btn i { font-size:18px; }
