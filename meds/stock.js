@@ -64,7 +64,8 @@ export function renderStock(main) {
   });
   const counted = meds.filter((m) => m.stock != null);
   const notCounted = meds.filter((m) => m.stock == null);
-  let html = `<button class="primary full-list wa-btn" data-act="stockShare"><i class="ti ti-brand-whatsapp"></i> דוח מלאי עדכני לווטסאפ</button><div class="stock-intro">המלאי יורד לבד בכל "לקחתי" ו"נתתי", ומתעדכן אצל כולם. כשמשהו עומד להיגמר, מופיעה התראה.</div>`;
+  let html = `<button class="primary full-list wa-btn" data-act="stockShare"><i class="ti ti-brand-whatsapp"></i> דוח מלאי עדכני לווטסאפ</button>
+    <button class="link-btn preview-link" data-act="stockPreview"><i class="ti ti-eye"></i> תצוגה מקדימה לפני שליחה</button><div class="stock-intro">המלאי יורד לבד בכל "לקחתי" ו"נתתי", ומתעדכן אצל כולם. כשמשהו עומד להיגמר, מופיעה התראה.</div>`;
   if (!meds.length) html += `<div class="empty">אין עדיין תרופות</div>`;
   for (const m of counted) {
     const left = daysLeft(m);
@@ -113,8 +114,8 @@ async function save(m, changes, msg) {
   catch (e) { console.error(e); ctx.toast('השמירה נכשלה, נסה שוב'); }
 }
 
-// Up-to-the-second stock report, as a WhatsApp message (for shopping / the pharmacy).
-function shareStock() {
+// Up-to-the-second stock report, as a WhatsApp message (for shopping / the pharmacy). Shortages first.
+function stockText() {
   const { amount } = ctx;
   const now = new Date();
   const p2 = (n) => String(n).padStart(2, '0');
@@ -125,16 +126,29 @@ function shareStock() {
     const left = daysLeft(m);
     return `- ${m.name}: ${m.stock <= 0 ? 'נגמר' : `נשארו ${amount(m, m.stock)}`}${left != null && m.stock > 0 ? ` (לעוד כ-${left} ימים)` : ''}${m.boxSize ? ` · בקופסה ${amount(m, m.boxSize)}` : ''}`;
   };
-  const T = [`*מלאי תרופות – אבא*`, `נכון ל-${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())}`, `נשלח ע"י: ${ctx.deviceName() || 'לא ידוע'}`, ''];
-  if (low.length) T.push('*צריך לקנות:*', ...low.map(line), '');
+  const T = [];
+  if (low.length) T.push(`*⚠️ חוסרים – צריך לקנות (${low.length}):*`, ...low.map(line), '');
+  else T.push('*✅ אין חוסרים*', '');
+  T.push(`*מלאי תרופות – אבא*`, `נכון ל-${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())} · נשלח ע"י ${ctx.deviceName() || 'לא ידוע'}`, '');
   if (ok.length) T.push('*יש מספיק:*', ...ok.map(line), '');
   const none = ctx.activeMeds().filter((m) => tracked(m) && m.stock == null);
   if (none.length) T.push('*לא נספר:*', none.map((m) => m.name).join(', '));
-  window.open(`https://wa.me/?text=${encodeURIComponent(T.join('\n').trim())}`, '_blank');
+  return T.join('\n').trim();
+}
+function shareStock(text = stockText()) {
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+let previewRaw = '';
+function previewStock() {
+  previewRaw = stockText();
+  // show it like WhatsApp does: *bold*
+  $('#stockPreviewText').innerHTML = ctx.esc(previewRaw).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+  $('#stockPreviewDialog').showModal();
 }
 
 export function stockAction(act, el) {
   if (act === 'stockShare') { shareStock(); return true; }
+  if (act === 'stockPreview') { previewStock(); return true; }
   const m = ctx.S.meds[el.dataset.med];
   if (act === 'stockEdit') { openStock(el.dataset.med); return true; }
   if (act === 'stockBox') {
@@ -150,6 +164,11 @@ export function stockAction(act, el) {
 export function initStock(c) {
   ctx = c;
   $('#stockCancel').onclick = () => $('#stockDialog').close();
+  $('#spClose').onclick = () => $('#stockPreviewDialog').close();
+  $('#spSend').onclick = () => { shareStock(previewRaw); $('#stockPreviewDialog').close(); };
+  $('#spCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(previewRaw); ctx.toast('הועתק'); } catch { ctx.toast('ההעתקה נכשלה'); }
+  };
   $('#stockForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const m = ctx.S.meds[editing];
