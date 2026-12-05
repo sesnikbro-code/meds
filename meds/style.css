@@ -351,3 +351,38 @@ table.rp td.c .small { font-weight: 400; }
 .stock-alert { background: #FFF1E0; color: #8A4300; cursor: pointer; }
 .nav button span { font-size: 11px; }
 .wa-btn { background: #25D366 !important; border-color: #25D366 !important; }
+
+/* ===== Theme: sage (soft green), thinner bubbles ===== */
+:root {
+  --bg: #F3F6F3;
+  --card: #ffffff;
+  --line: #D5E2D9;
+  --sep: #E7EEE9;
+  --tint: #E6EFE8;
+  --accent: #4E8B6E;
+  --accent-dark: #2F5A43;
+  --text: #1F2B24;
+  --muted: #64736A;
+  --ok: #2E8A57;
+}
+.card { border-width: 0.5px; border-radius: 12px; padding: 4px 12px; margin-bottom: 7px; }
+.settings .card, .doc-card, .stock-card, .dr-card, .summary { padding: 10px 12px; }
+.dose { padding: 8px 0; gap: 10px; }
+.dose + .dose, .plist li, .chk, .prn-list li, .stock-row.none { border-color: var(--sep) !important; border-width: 0 0 0.5px 0; }
+.dose + .dose { border-top: 0.5px solid var(--sep) !important; border-bottom: 0; }
+.med-ic { width: 34px; height: 34px; font-size: 18px; }
+.check { height: 34px; padding: 0 12px; border-width: 0.5px; font-size: 14px; font-weight: 500;
+  background: var(--tint); border-color: #B9D3C2; color: var(--accent-dark); }
+.check.late { background: #FCEFEF; border-color: #F0B9B9; color: var(--bad-dark); }
+.check.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+.sync { border-radius: 10px; padding: 6px 10px; }
+.sync.err { background: #FBEFEF; }
+button.primary, button.secondary, button.ghost, button.danger { border-radius: 18px; padding: 8px 16px; border-width: 0.5px; }
+button.ghost { border-color: var(--line); }
+.fab { background: var(--tint); color: var(--accent-dark); border: 0.5px solid #B9D3C2; box-shadow: 0 3px 10px rgba(46, 90, 67, .15); padding: 12px 18px; }
+input, select, textarea { border-width: 0.5px !important; border-color: #C9D6CD !important; border-radius: 8px !important; }
+dialog { border-radius: 16px; }
+.pill { border-width: 0.5px; }
+.card.late { border-color: #EDB8B8; }
+.dur-row button, .rp-days button { border-width: 0.5px; }
+.sec-label::after { background: linear-gradient(to left, var(--line), transparent); }
