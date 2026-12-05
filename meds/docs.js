@@ -88,7 +88,7 @@ export function connectDocsCloud(store) {
   const imgCol = F.collection(family, 'docImages');
   cloud = { F, docsCol, imgCol };
   const flag = 'docs-migrated';
-  F.onSnapshot(docsCol, (snap) => {
+  F.onSnapshot(docsCol, { includeMetadataChanges: true }, (snap) => {
     const fromServer = !snap.metadata.fromCache;
     if (!fromServer && !localStorage.getItem(flag)) return;
     const remote = snap.docs.map((d) => d.data());

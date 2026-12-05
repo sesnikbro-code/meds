@@ -73,13 +73,21 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
     localStorage.setItem(flag, 'true');
   }
 
-  F.onSnapshot(medsCol, { includeMetadataChanges: false }, (snap) => {
+  // includeMetadataChanges: also tells us when data that first came from the phone's cache is confirmed by the server.
+  let online = false, migrating = false;
+  F.onSnapshot(medsCol, { includeMetadataChanges: true }, (snap) => {
+    const fromServer = !snap.metadata.fromCache;
+    if (fromServer && !online) {
+      online = true;
+      onSync({ status: 'ok', msg: '' });
+      if (!migrating) { migrating = true; setTimeout(() => migrate().catch(console.error), 1500); }
+    } else if (!fromServer && online) {
+      online = false;
+      onSync({ status: 'offline', msg: '' });
+    }
+    if (snap.docChanges().length === 0 && gotMeds) return; // metadata only
     S.meds = {};
     snap.forEach((d) => { S.meds[d.id] = d.data(); });
-    if (!snap.metadata.fromCache) {
-      onSync({ status: 'ok', msg: '' });
-      setTimeout(() => migrate().catch(console.error), 1500);
-    }
     gotMeds = true;
     emit();
   }, onErr);

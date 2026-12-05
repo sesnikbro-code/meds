@@ -1,7 +1,7 @@
 import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
-import { createLocalStore, createFirebaseStore } from './store.js?v=3.1';
-import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=3.1';
-import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud } from './doctors.js?v=3.3';
+import { createLocalStore, createFirebaseStore } from './store.js?v=3.7';
+import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=3.7';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud } from './doctors.js?v=3.7';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '3.6'; // also update ?v= in index.html
+const APP_VERSION = '3.7'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -246,6 +246,7 @@ function syncBanner() {
     return `<div class="sync off"><i class="ti ti-device-mobile"></i> שמור רק בטלפון הזה${link}</div>`;
   }
   if (sync.status === 'err') return `<div class="sync err"><i class="ti ti-alert-triangle"></i> ${esc(sync.msg || 'בעיה בסנכרון')}</div>`;
+  if (sync.status === 'offline') return `<div class="sync off"><i class="ti ti-cloud-off"></i> אין חיבור לענן כרגע · השינויים יסונכרנו כשיחזור</div>`;
   if (sync.status === 'connecting') return `<div class="sync"><i class="ti ti-loader-2"></i> מתחבר…</div>`;
   if (!navigator.onLine) return `<div class="sync off"><i class="ti ti-wifi-off"></i> אין אינטרנט · הסימונים יסונכרנו כשיחזור</div>`;
   return `<div class="sync"><i class="ti ti-cloud-check"></i> מסונכרן עם כל המשפחה</div>`;

@@ -30,7 +30,8 @@ export function connectDoctorsCloud(store) {
   const col = F.collection(family, 'doctors');
   cloud = { F, col };
   const flag = 'doctors-migrated';
-  F.onSnapshot(col, (snap) => {
+  let seen = false;
+  F.onSnapshot(col, { includeMetadataChanges: true }, (snap) => {
     if (!localStorage.getItem(flag)) {
       if (snap.metadata.fromCache) return; // wait for the server before merging this phone's own doctors
       const remoteIds = new Set(snap.docs.map((d) => d.id));
@@ -38,6 +39,8 @@ export function connectDoctorsCloud(store) {
       localStorage.setItem(flag, '1');
       if (cache.some((d) => !remoteIds.has(d.id))) return; // the snapshot with them will follow
     }
+    if (snap.docChanges().length === 0 && seen) return; // nothing new, only metadata
+    seen = true;
     cache = snap.docs.map((d) => d.data());
     localStorage.setItem(KEY, JSON.stringify(cache));
     ctx?.rerender();
