@@ -530,3 +530,7 @@ body.home-view main { padding-bottom: 24px; }
 .part-head.late { background:#FBE9E7; color:var(--bad-dark); }
 .part-head + .time-head { margin-top:8px; }
 .part-head + .fold-peek { margin-top:6px; }
+.part-head { background:#C9DCCF; color:#1E4430; }
+.part-head .part-times { color:#3F5E4B; }
+.part-head.late { background:#F3CDC8; color:#8E2A22; }
+.part-head.late .part-times { color:#9A4A42; }
