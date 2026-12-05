@@ -386,3 +386,32 @@ dialog { border-radius: 16px; }
 .card.late { border-color: #EDB8B8; }
 .dur-row button, .rp-days button { border-width: 0.5px; }
 .sec-label::after { background: linear-gradient(to left, var(--line), transparent); }
+
+/* ===== Compact: smaller text and bubbles ===== */
+:root { --nav-h: 56px; }
+body { font-size: 14.5px; }
+.top h1 { font-size: 20px; }
+.name { font-size: 15px; }
+.sub { font-size: 12px; }
+.time-head { font-size: 13.5px; margin: 14px 4px 5px; }
+.card { padding: 2px 10px; margin-bottom: 6px; border-radius: 10px; }
+.settings .card, .doc-card, .stock-card, .dr-card, .summary { padding: 8px 10px; }
+.dose { padding: 6px 0; gap: 8px; }
+.med-ic { width: 28px; height: 28px; font-size: 15px; }
+.check { height: 30px; padding: 0 10px; font-size: 13px; }
+.check i { font-size: 15px; }
+.sync { padding: 5px 9px; font-size: 12px; border-radius: 8px; margin-bottom: 5px; }
+.sec-label { font-size: 11px; margin: 10px 4px 4px; }
+button.primary, button.secondary, button.ghost, button.danger { padding: 7px 14px; font-size: 13.5px; border-radius: 16px; }
+.fab { padding: 9px 15px; font-size: 14px; }
+.nav button { font-size: 18px; }
+.nav button span { font-size: 10.5px; }
+input, select, textarea { padding: 7px 10px !important; font-size: 14px !important; }
+.instr, .instr-text, .prn-total, .stock-left { font-size: 12.5px; }
+.sum-title { font-size: 15px; margin: 16px 4px 6px; }
+.full-list { padding: 8px 12px !important; }
+dialog h2, .doc-form h2 { font-size: 17px; }
+.day-nav { font-size: 14px; }
+.missed li { font-size: 13px; padding: 2px 0; }
+.sum-range { font-size: 13.5px; }
+.sum-ok, .sum-bad { font-size: 13.5px; }
