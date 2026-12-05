@@ -2,7 +2,7 @@ import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
 import { createLocalStore, createFirebaseStore } from './store.js?v=4.5';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
-import { initReport, openReport, setSends } from './report.js?v=47';
+import { initReport, openReport, setSends } from './report.js?v=5.6';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -34,7 +34,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '47'; // also update ?v= in index.html
+const APP_VERSION = '5.6'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -45,7 +45,9 @@ async function latestVersion() {
     return t.match(/APP_VERSION = '([\d.]+)'/)?.[1] || null;
   } catch { return null; }
 }
-const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+// Versions 45–47 were a short-lived running count; they equal 5.3–5.5.
+const normVer = (v) => (/^\d+$/.test(v) && Number(v) >= 45 ? `5.${Number(v) - 42}` : v);
+const newer = (a, b) => { a = normVer(a); b = normVer(b); const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 async function checkUpdate(showResult = false) {
   const v = await latestVersion();
   if (v && newer(v, APP_VERSION)) { newVersion = v; $('#ver').innerHTML = `גרסה ${APP_VERSION} · <b>יש עדכון</b>`; render(); }
