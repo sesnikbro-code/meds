@@ -269,3 +269,6 @@ textarea { font: inherit; resize: vertical; }
 @keyframes upd-stripes { from { background-position: 0 0; } to { background-position: 28px 0; } }
 html, body { overscroll-behavior-y: contain; }
 .sum-range { font-weight: 600; color: var(--accent-dark); margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
+.sum-pct { margin-inline-start: auto; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #FCEBEB; color: var(--bad-dark); }
+.sum-pct.mid { background: var(--warn-bg); color: var(--warn); }
+.sum-pct.good { background: #E7F6EC; color: #1E7A3C; }
