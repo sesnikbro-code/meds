@@ -1,7 +1,8 @@
 import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
 import { createLocalStore, createFirebaseStore } from './store.js?v=4.5';
-import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=3.7';
-import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud } from './doctors.js?v=3.7';
+import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
+import { initReport, openReport } from './report.js?v=4.6';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -33,7 +34,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '4.5'; // also update ?v= in index.html
+const APP_VERSION = '4.6'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -434,7 +435,7 @@ function renderMeds() {
   const meds = activeMeds();
   const top = renderDoctors() + `<div class="sec-head"><h2>תרופות</h2></div>`;
   if (!meds.length) { main.innerHTML = top + emptyState(); return; }
-  main.innerHTML = top + `<button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
+  main.innerHTML = top + `<button class="primary full-list" data-act="report"><i class="ti ti-report-medical"></i> סיכום לרופא / שליחה בווטסאפ</button><button class="secondary full-list" data-act="fullList"><i class="ti ti-list-details"></i> רשימת התרופות המלאה</button>` + meds.map((m) => {
     const times = (m.times || []).slice().sort();
     const perDay = times.length === 1 ? 'פעם ביום' : times.length === 2 ? 'פעמיים ביום' : `${times.length} פעמים ביום`;
     const freq = m.prn ? 'לפי הצורך' : repeatText(m) || perDay;
@@ -464,7 +465,7 @@ function renderProgress() {
   const today = new Date();
   const days = [...Array(7)].map((_, i) => addDays(today, i - 6));
   let due = 0, taken = 0;
-  let html = `<div class="legend"><span><i class="dot ok"></i>נלקח</span><span><i class="dot bad"></i>פוספס</span><span><i class="dot"></i>עוד לא הגיע</span></div>`;
+  let html = `<button class="primary full-list" data-act="report"><i class="ti ti-report-medical"></i> סיכום לרופא / שליחה בווטסאפ</button><div class="legend"><span><i class="dot ok"></i>נלקח</span><span><i class="dot bad"></i>פוספס</span><span><i class="dot"></i>עוד לא הגיע</span></div>`;
   let cards = '';
   for (const m of meds) {
     const times = (m.times || []).slice().sort();
@@ -575,6 +576,7 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'testNotif') notify('בדיקה', 'כך תיראה התזכורת לתרופה', 'test');
   else if (act === 'export') exportData();
   else if (act === 'prnGive') openPrn(el.dataset.med);
+  else if (act === 'report') openReport();
   else if (act === 'prnDel') prnDelete(el.dataset.key);
   else if (act === 'doUpdate') hardUpdate();
   else if (act === 'checkUpdate') { if (await checkUpdate(true)) hardUpdate(); }
@@ -838,6 +840,7 @@ $('#lockForm').addEventListener('submit', async (ev) => {
   render();
 });
 
+initReport({ get S() { return S; }, esc, amount, ymd, addDays, slotsFor, keyOf, isLate, repeatText, activeMeds, loadDoctors, DAYS, apptText, toast: (m) => toast(m) });
 initDoctors({ toast: (m) => toast(m), rerender: () => render() });
 initDocs({ main, toast: (m) => toast(m), isActive: () => view === 'docs', rerender: () => { if (view === 'docs') render(); } });
 

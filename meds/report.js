@@ -1,0 +1,172 @@
+// Summary for the doctor: tables of medications, what was given (incl. "as needed" such as oxygen),
+// missed doses and doctors/visits — shareable as WhatsApp text or as a PDF.
+
+let ctx = null; // helpers and data from app.js, see initReport
+let days = 7;
+const $ = (s) => document.querySelector(s);
+
+const dmy = (s) => (s ? s.split('-').reverse().join('.') : '');
+const short = (s) => { const [, m, d] = s.split('-'); return `${Number(d)}.${Number(m)}`; };
+
+function build() {
+  const { S, esc, amount, ymd, addDays, slotsFor, keyOf, isLate, repeatText, activeMeds, loadDoctors, DAYS, apptText } = ctx;
+  const today = new Date();
+  const from = addDays(today, -(days - 1));
+  const dates = [...Array(days)].map((_, i) => ymd(addDays(from, i)));
+  const meds = activeMeds();
+  const range = `${dmy(dates[0])} – ${dmy(dates[dates.length - 1])}`;
+  const H = []; // html
+  const T = []; // plain text for WhatsApp
+
+  H.push(`<div class="rp-head"><h2>סיכום טיפול – אבא</h2><div class="rp-range">${range} (${days} ימים)</div></div>`);
+  T.push(`*סיכום טיפול – אבא*`, `${range} (${days} ימים)`, '');
+
+  // 1. medication list
+  const fixed = meds.filter((m) => !m.prn);
+  const prn = meds.filter((m) => m.prn);
+  H.push(`<h3>תרופות קבועות</h3><table class="rp"><tr><th>תרופה</th><th>מינון</th><th>מתי</th><th>למה</th></tr>`);
+  T.push('*תרופות קבועות*');
+  for (const m of fixed) {
+    const when = `${repeatText(m) || 'כל יום'} ${(m.times || []).join(', ')}`;
+    H.push(`<tr><td><b>${esc(m.name)}</b></td><td>${esc(amount(m, m.dose || 1))}</td><td>${esc(when)}</td><td>${esc(m.purpose || '')}</td></tr>`);
+    T.push(`- ${m.name}: ${amount(m, m.dose || 1)} · ${when}${m.purpose ? ` · ${m.purpose}` : ''}`);
+  }
+  H.push('</table>');
+  T.push('');
+
+  // 2. fixed doses: taken / missed per medication
+  H.push(`<h3>היענות לתרופות קבועות</h3><table class="rp"><tr><th>תרופה</th><th>נלקחו</th><th>פוספסו</th></tr>`);
+  T.push('*היענות*');
+  const missed = [];
+  let allDue = 0, allTaken = 0;
+  for (const m of fixed) {
+    let due = 0, taken = 0;
+    for (const date of dates) for (const s of slotsFor(date)) {
+      if (s.med.id !== m.id || !isLate(date, s.time)) continue;
+      due++;
+      if (S.log[keyOf(date, m.id, s.time)]) taken++; else missed.push(`${short(date)} ${s.time} ${m.name}`);
+    }
+    if (!due) continue;
+    allDue += due; allTaken += taken;
+    H.push(`<tr><td>${esc(m.name)}</td><td>${taken}/${due}</td><td class="${due - taken ? 'bad' : 'ok'}">${due - taken}</td></tr>`);
+    T.push(`- ${m.name}: ${taken} מתוך ${due}${due - taken ? ` (פוספסו ${due - taken})` : ''}`);
+  }
+  H.push(`<tr class="sum"><td>סה"כ</td><td>${allTaken}/${allDue}</td><td>${allDue - allTaken}</td></tr></table>`);
+  if (missed.length) {
+    H.push(`<div class="rp-note">לא נלקחו: ${missed.map(esc).join(' · ')}</div>`);
+    T.push(`לא נלקחו: ${missed.join(' · ')}`);
+  }
+  T.push('');
+
+  // 3. "as needed" (e.g. oxygen): every time it was given + total per day
+  for (const m of prn) {
+    const rows = Object.values(S.log).filter((e) => e.prn && e.medId === m.id && dates.includes(e.date))
+      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    H.push(`<h3>${esc(m.name)} – לפי הצורך</h3>`);
+    T.push(`*${m.name} – לפי הצורך*`);
+    if (!rows.length) { H.push('<div class="rp-note">לא ניתן בתקופה הזו</div>'); T.push('לא ניתן בתקופה הזו', ''); continue; }
+    const byDay = new Map();
+    for (const e of rows) { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); }
+    const flow = m.form === 'oxygen'; // oxygen is a flow rate: show the average, not a sum
+    H.push(`<table class="rp"><tr><th>תאריך</th><th>פעמים</th><th>${flow ? 'זרימה ממוצעת' : 'סה"כ'}</th><th>פירוט</th></tr>`);
+    let grand = 0;
+    for (const [date, list] of byDay) {
+      const total = list.reduce((n, e) => n + (Number(e.amount) || 0), 0);
+      grand += total;
+      const detail = list.map((e) => `${e.time} ${amount(m, Number(e.amount) || 0)}${e.note ? ` (${e.note})` : ''}`).join(', ');
+      const d = new Date(date + 'T12:00');
+      const shown = flow ? Math.round((total / list.length) * 10) / 10 : total;
+      H.push(`<tr><td>${DAYS[d.getDay()]} ${short(date)}</td><td>${list.length}</td><td><b>${esc(amount(m, shown))}</b></td><td class="small">${esc(detail)}</td></tr>`);
+      T.push(`- ${short(date)}: ${list.length} פעמים, ${flow ? 'ממוצע' : 'סה"כ'} ${amount(m, shown)} (${detail})`);
+    }
+    if (flow) {
+      const avg = Math.round((grand / rows.length) * 10) / 10;
+      H.push(`<tr class="sum"><td>סה"כ</td><td>${rows.length}</td><td>${esc(amount(m, avg))}</td><td>${Math.round((rows.length / byDay.size) * 10) / 10} פעמים ביום בממוצע</td></tr></table>`);
+      T.push(`סה"כ: ${rows.length} פעמים, זרימה ממוצעת ${amount(m, avg)}`, '');
+    } else {
+      H.push(`<tr class="sum"><td>סה"כ</td><td>${rows.length}</td><td>${esc(amount(m, grand))}</td><td>ממוצע ליום: ${esc(amount(m, Math.round((grand / byDay.size) * 10) / 10))}</td></tr></table>`);
+      T.push(`סה"כ: ${rows.length} פעמים, ${amount(m, grand)}`, '');
+    }
+  }
+
+  // 4. doctors and visits
+  const docs = loadDoctors();
+  if (docs.length) {
+    H.push(`<h3>רופאים ופגישות</h3><table class="rp"><tr><th>רופא</th><th>פגישה הבאה</th><th>פתוח</th></tr>`);
+    T.push('*רופאים ופגישות*');
+    for (const d of docs) {
+      const open = [...d.bring.filter((x) => !x.done).map((x) => `להביא: ${x.text}`), ...d.after.filter((x) => !x.done).map((x) => x.text)];
+      const appt = apptText(d, false).replace(/<[^>]+>/g, '');
+      H.push(`<tr><td><b>${esc(d.name)}</b>${d.doctor ? `<br><span class="small">${esc(d.doctor)}</span>` : ''}</td><td>${esc(appt)}</td><td class="small">${esc(open.join(' · ')) || '—'}</td></tr>`);
+      T.push(`- ${d.name}${d.doctor ? ` (${d.doctor})` : ''}: ${appt}${open.length ? ` · ${open.join(' · ')}` : ''}`);
+    }
+    H.push('</table>');
+  }
+  H.push(`<div class="rp-foot">הופק באפליקציית ניהול תרופות אבא · ${dmy(ymd(today))}</div>`);
+  return { html: H.join(''), text: T.join('\n').trim() };
+}
+
+function render() {
+  const { html } = build();
+  $('#reportBody').innerHTML = html;
+  document.querySelectorAll('#reportDays button').forEach((b) => b.classList.toggle('on', Number(b.dataset.days) === days));
+}
+
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+
+async function makePdf() {
+  if (!window.html2canvas) await loadScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
+  if (!window.jspdf) await loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+  const el = $('#reportBody');
+  el.classList.add('rp-print');
+  const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff' });
+  el.classList.remove('rp-print');
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageW = 190, pageH = 277, margin = 10;
+  const pxPerMm = canvas.width / pageW;
+  const sliceH = Math.floor(pageH * pxPerMm);
+  for (let y = 0, page = 0; y < canvas.height; y += sliceH, page++) {
+    const part = document.createElement('canvas');
+    part.width = canvas.width; part.height = Math.min(sliceH, canvas.height - y);
+    part.getContext('2d').drawImage(canvas, 0, y, canvas.width, part.height, 0, 0, canvas.width, part.height);
+    if (page) pdf.addPage();
+    pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, pageW, part.height / pxPerMm);
+  }
+  return pdf.output('blob');
+}
+
+export function initReport(c) {
+  ctx = c;
+  $('#reportClose').onclick = () => $('#reportDialog').close();
+  $('#reportDays').onclick = (e) => { const b = e.target.closest('button[data-days]'); if (b) { days = Number(b.dataset.days); render(); } };
+  $('#reportWa').onclick = () => {
+    const { text } = build();
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
+  $('#reportCopy').onclick = async () => {
+    const { text } = build();
+    try { await navigator.clipboard.writeText(text); ctx.toast('הטקסט הועתק'); } catch { ctx.toast('ההעתקה נכשלה'); }
+  };
+  $('#reportPdf').onclick = async () => {
+    const btn = $('#reportPdf');
+    btn.disabled = true; btn.textContent = 'מכין PDF…';
+    try {
+      const blob = await makePdf();
+      const name = `סיכום טיפול אבא ${new Date().toLocaleDateString('he-IL').replace(/\./g, '-')}.pdf`;
+      const file = new File([blob], name, { type: 'application/pdf' });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'סיכום טיפול – אבא' });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+    } catch (e) {
+      if (e?.name !== 'AbortError') { console.error(e); ctx.toast('לא הצלחתי להכין PDF (צריך אינטרנט)'); }
+    }
+    btn.disabled = false; btn.innerHTML = '<i class="ti ti-file-type-pdf"></i> PDF';
+  };
+}
+
+export function openReport() {
+  render();
+  $('#reportDialog').showModal();
+}

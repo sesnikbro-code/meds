@@ -284,3 +284,27 @@ html, body { overscroll-behavior-y: contain; }
 .prn-total { font-size: 14px; font-weight: 600; color: #1E7A3C; margin-top: 4px; }
 .prn-list { margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
 .prn-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-bottom: 1px solid #F6E3EA; }
+
+/* doctor summary report */
+.report-dialog { width: 100vw; max-width: 720px; height: 100dvh; max-height: 100dvh; padding: 0; border-radius: 0; }
+.report-dialog[open] { display: flex; flex-direction: column; }
+.rp-top { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.rp-days { display: flex; gap: 6px; }
+.rp-days button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.rp-days button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.rp-body { flex: 1; overflow: auto; padding: 14px; background: #fff; color: #222; }
+.rp-head h2 { margin: 0; font-size: 20px; color: #002776; }
+.rp-range { color: #555; font-size: 14px; margin-bottom: 6px; }
+.rp-body h3 { font-size: 16px; margin: 16px 0 6px; color: #002776; border-bottom: 2px solid #FFDF00; padding-bottom: 3px; }
+table.rp { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.rp th { background: #EAF1FB; color: #002776; text-align: start; padding: 5px 6px; border: 1px solid #D5E0F0; }
+table.rp td { padding: 5px 6px; border: 1px solid #E4E8EE; vertical-align: top; }
+table.rp tr.sum td { background: #F7F9FC; font-weight: 700; }
+table.rp td.bad { color: #B42318; font-weight: 700; } table.rp td.ok { color: #1E7A3C; }
+table.rp .small, .rp-note { font-size: 12px; color: #555; }
+.rp-note { margin-top: 4px; }
+.rp-foot { margin-top: 16px; font-size: 11px; color: #888; text-align: center; }
+.rp-actions { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.rp-actions button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 12px 6px; font-size: 15px; }
+.rp-actions .wa { background: #25D366; border-color: #25D366; }
+.rp-print { width: 720px; }

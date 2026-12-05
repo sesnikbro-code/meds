@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FBF4F7">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=4.5">
+  <link rel="manifest" href="manifest.json?v=4.6">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=4.5">
+  <link rel="stylesheet" href="style.css?v=4.6">
 </head>
 <body class="locked">
   <header class="top">
@@ -168,6 +168,23 @@
     </form>
   </dialog>
 
+  <dialog id="reportDialog" class="report-dialog">
+    <div class="rp-top">
+      <div class="rp-days" id="reportDays">
+        <button type="button" data-days="7">שבוע</button>
+        <button type="button" data-days="14">שבועיים</button>
+        <button type="button" data-days="30">חודש</button>
+      </div>
+      <button type="button" class="icon-btn" id="reportClose" aria-label="סגור"><i class="ti ti-x"></i></button>
+    </div>
+    <div id="reportBody" class="rp-body"></div>
+    <div class="rp-actions">
+      <button type="button" class="primary wa" id="reportWa"><i class="ti ti-brand-whatsapp"></i> ווטסאפ</button>
+      <button type="button" class="primary" id="reportPdf"><i class="ti ti-file-type-pdf"></i> PDF</button>
+      <button type="button" class="secondary" id="reportCopy"><i class="ti ti-copy"></i> העתק</button>
+    </div>
+  </dialog>
+
   <input type="file" id="docFiles" accept="image/*" multiple hidden>
   <dialog id="docDialog">
     <form id="docForm" class="doc-form">
@@ -204,6 +221,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=4.5"></script>
+  <script type="module" src="app.js?v=4.6"></script>
 </body>
 </html>
