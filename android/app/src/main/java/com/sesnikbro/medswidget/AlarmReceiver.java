@@ -40,7 +40,12 @@ public class AlarmReceiver extends BroadcastReceiver {
                     try { taken = Cloud.isTaken(c, d.key()); } catch (Exception ignored) { /* no internet: ring anyway */ }
                     if (!taken) pending.add(d);
                 }
-                if (!pending.isEmpty()) ring(c, date, time, pending, false);
+                long since = intent.getLongExtra("since", System.currentTimeMillis());
+                if (!pending.isEmpty()) {
+                    // safety net: if nobody answers the ringing screen at all, ring again in 6 minutes (for up to 3 hours)
+                    if (System.currentTimeMillis() - since < AlarmActivity.NAG_FOR) Alarms.snooze(c, date, time, AlarmActivity.NAG_MIN + 1, since);
+                    ring(c, date, time, pending, false, since);
+                }
                 MedsWidget.refresh(c);
             } finally {
                 pr.finish();
@@ -96,7 +101,8 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
     }
 
-    static void ring(Context c, String date, String time, List<Dose> pending, boolean test) {
+    static void ring(Context c, String date, String time, List<Dose> pending, boolean test) { ring(c, date, time, pending, test, System.currentTimeMillis()); }
+    static void ring(Context c, String date, String time, List<Dose> pending, boolean test, long since) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         NotificationChannel ch = new NotificationChannel(CHANNEL, "שעון מעורר לתרופות", NotificationManager.IMPORTANCE_HIGH);
         ch.setSound(null, null); // the alarm screen plays the alarm sound itself
@@ -106,7 +112,7 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         StringBuilder sb = new StringBuilder();
         for (Dose d : pending) { if (sb.length() > 0) sb.append("\n"); sb.append(d.text); }
-        Intent open = new Intent(c, AlarmActivity.class).putExtra("date", date).putExtra("time", time).putExtra("test", test)
+        Intent open = new Intent(c, AlarmActivity.class).putExtra("date", date).putExtra("time", time).putExtra("test", test).putExtra("since", since)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent full = PendingIntent.getActivity(c, 5, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CHANNEL)

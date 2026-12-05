@@ -36,10 +36,17 @@ public class Alarms {
         return next[1] + " " + next[2];
     }
 
-    static void snooze(Context c, String date, String time, int minutes) {
+    static void snooze(Context c, String date, String time, int minutes) { snooze(c, date, time, minutes, System.currentTimeMillis()); }
+    /** since = when this dose first rang; repeated nagging stops 3 hours after that. */
+    static void snooze(Context c, String date, String time, int minutes, long since) {
         Intent ring = new Intent(c, AlarmReceiver.class).setAction(AlarmReceiver.ACTION_RING)
-                .putExtra("date", date).putExtra("time", time).putExtra("snooze", true);
+                .putExtra("date", date).putExtra("time", time).putExtra("snooze", true).putExtra("since", since);
         set(c, System.currentTimeMillis() + minutes * 60000L, pi(c, REQ_SNOOZE, ring));
+    }
+
+    static void cancelSnooze(Context c) {
+        Intent ring = new Intent(c, AlarmReceiver.class).setAction(AlarmReceiver.ACTION_RING);
+        c.getSystemService(AlarmManager.class).cancel(pi(c, REQ_SNOOZE, ring));
     }
 
     static void set(Context c, long at, PendingIntent op) {

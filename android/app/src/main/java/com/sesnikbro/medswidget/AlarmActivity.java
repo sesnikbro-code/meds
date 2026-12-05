@@ -33,6 +33,10 @@ public class AlarmActivity extends Activity {
     String date, time;
     TextView list;
     boolean test;
+    long since;
+    boolean decided; // taken / snoozed / stopped — otherwise it rings again in 5 minutes
+    static final int NAG_MIN = 5;
+    static final long NAG_FOR = 3 * 60 * 60 * 1000L;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -41,6 +45,7 @@ public class AlarmActivity extends Activity {
         date = getIntent().getStringExtra("date");
         time = getIntent().getStringExtra("time");
         test = getIntent().getBooleanExtra("test", false);
+        since = getIntent().getLongExtra("since", System.currentTimeMillis());
         if (test) {
             Dose d = new Dose(); d.text = "זו בדיקה של הצלצול"; pending.add(d);
         } else pending = Dose.dueAt(Cloud.cachedMeds(this), date, time);
@@ -68,15 +73,18 @@ public class AlarmActivity extends Activity {
         take.setOnClickListener(v -> takeAll());
         root.addView(take);
         Button snooze = button("דחה 10 דקות", "#FFFFFF", "#009C3B");
-        snooze.setOnClickListener(v -> { if (test) { finishAlarm(); return; } Alarms.snooze(this, date, time, 10); Toast.makeText(this, "יצלצל שוב בעוד 10 דקות", Toast.LENGTH_LONG).show(); finishAlarm(); });
+        snooze.setOnClickListener(v -> { decided = true; if (test) { finishAlarm(); return; } Alarms.snooze(this, date, time, 10, since); Toast.makeText(this, "יצלצל שוב בעוד 10 דקות", Toast.LENGTH_LONG).show(); finishAlarm(); });
         root.addView(snooze);
-        Button close = button("השתק", "#00843A", "#FFFFFF");
-        close.setOnClickListener(v -> finishAlarm());
+        Button close = button("השתק (יזכיר שוב בעוד " + NAG_MIN + " דק׳)", "#00843A", "#FFFFFF");
+        close.setOnClickListener(v -> { nag(); finishAlarm(); });
         root.addView(close);
+        Button stop = button("עצור את התזכורת", "#B3261E", "#FFFFFF");
+        stop.setOnClickListener(v -> { decided = true; Alarms.cancelSnooze(this); Toast.makeText(this, "התזכורת נעצרה. התרופה עדיין לא סומנה", Toast.LENGTH_LONG).show(); finishAlarm(); });
+        root.addView(stop);
         setContentView(root);
 
         startRinging();
-        h.postDelayed(this::finishAlarm, 3 * 60 * 1000); // stop by itself after 3 minutes
+        h.postDelayed(() -> { nag(); finishAlarm(); }, 60 * 1000); // rings for a minute; if ignored, again in 5 minutes
         if (!test) h.postDelayed(this::pollTaken, 15000);
     }
 
@@ -122,13 +130,23 @@ public class AlarmActivity extends Activity {
             h.post(() -> {
                 if (isFinishing()) return;
                 pending = still;
-                if (pending.isEmpty()) { Toast.makeText(this, "כבר סומן שנלקח", Toast.LENGTH_LONG).show(); finishAlarm(); }
+                if (pending.isEmpty()) { decided = true; Alarms.cancelSnooze(this); Toast.makeText(this, "כבר סומן שנלקח", Toast.LENGTH_LONG).show(); finishAlarm(); }
                 else { showList(); h.postDelayed(this::pollTaken, 15000); }
             });
         }).start();
     }
 
+    /** Nobody answered: ring again in 5 minutes (only if still not taken), for up to 3 hours. */
+    void nag() {
+        if (decided || test || date == null) return;
+        decided = true;
+        if (System.currentTimeMillis() - since > NAG_FOR) return;
+        Alarms.snooze(this, date, time, NAG_MIN, since);
+    }
+
     void takeAll() {
+        decided = true;
+        if (!test) Alarms.cancelSnooze(this);
         if (test) { Toast.makeText(this, "הבדיקה עברה ✓", Toast.LENGTH_LONG).show(); finishAlarm(); return; }
         String by = Cloud.prefs(this).getString("name", "");
         final List<Dose> todo = new ArrayList<>(pending);
@@ -158,5 +176,5 @@ public class AlarmActivity extends Activity {
     }
 
     @Override
-    protected void onDestroy() { stopRinging(); super.onDestroy(); }
+    protected void onDestroy() { nag(); stopRinging(); super.onDestroy(); }
 }
