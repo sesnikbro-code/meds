@@ -420,3 +420,9 @@ dialog h2, .doc-form h2 { font-size: 17px; }
   padding: 10px 12px; font-size: 13.5px; line-height: 1.55; max-height: 55vh; overflow: auto; }
 .inline-num { display: flex; align-items: center; gap: 8px; }
 .inline-num input { width: 110px !important; flex: none; }
+.sum-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+.weekly-pdf { padding: 20px; font-size: 15px; }
+.weekly-pdf .summary { border: 1px solid #ccc; box-shadow: none; padding: 14px; }
+.weekly-pdf .missed li { font-size: 14px; }
+.weekly-pdf .missed { list-style: none; padding-inline-start: 4px; }
+.weekly-pdf .missed li::before { content: '• '; color: #999; }

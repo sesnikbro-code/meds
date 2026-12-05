@@ -150,7 +150,7 @@ function build() {
 // Who sent a summary and when (shared with the family through the cloud).
 let sends = [];
 export function setSends(list) { sends = list; if ($('#reportDialog')?.open) renderHistory(); }
-const KIND = { wa: 'ווטסאפ', pdf: 'PDF', copy: 'העתקה' };
+const KIND = { wa: 'ווטסאפ', pdf: 'PDF', copy: 'העתקה', weekly: 'PDF סיכום שבועי' };
 const PERIOD = { 7: 'שבוע', 14: 'שבועיים', 30: 'חודש' };
 function renderHistory() {
   const { esc } = ctx;
@@ -174,10 +174,9 @@ function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 }
 
-async function makePdf() {
+async function makePdf(el = $('#reportBody')) {
   if (!window.html2canvas) await loadScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
   if (!window.jspdf) await loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
-  const el = $('#reportBody');
   el.classList.add('rp-print');
   const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff' });
   el.classList.remove('rp-print');
@@ -194,6 +193,32 @@ async function makePdf() {
     pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, pageW, part.height / pxPerMm);
   }
   return pdf.output('blob');
+}
+
+// The weekly summary card from the Today screen, as a ready PDF with the sender's stamp — then share it.
+export async function shareWeeklyPdf(cardHtml) {
+  const sender = ctx.deviceName() || 'לא ידוע';
+  const now = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const stampTime = `${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
+  const box = document.createElement('div');
+  box.className = 'rp-body weekly-pdf';
+  box.style.cssText = 'position:absolute;left:-10000px;top:0;width:720px;';
+  box.innerHTML = `<div class="rp-head"><div><h2>סיכום שבועי – אבא</h2></div>
+    <div class="rp-sign">${signature(sender)}<div class="rp-stamp"><div class="st-name">${ctx.esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div></div>${cardHtml}`;
+  box.querySelectorAll('[data-act]').forEach((b) => b.closest('.sum-actions')?.remove());
+  document.body.appendChild(box);
+  ctx.toast('מכין PDF…');
+  try {
+    const blob = await makePdf(box);
+    const name = `סיכום שבועי אבא ${now.toLocaleDateString('he-IL').replace(/\./g, '-')}.pdf`;
+    const file = new File([blob], name, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'סיכום שבועי – אבא' });
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+    ctx.logSend({ at: Date.now(), by: sender, kind: 'weekly', days: 7 });
+  } catch (e) {
+    if (e?.name !== 'AbortError') { console.error(e); ctx.toast('לא הצלחתי להכין PDF (צריך אינטרנט)'); }
+  } finally { box.remove(); }
 }
 
 export function initReport(c) {

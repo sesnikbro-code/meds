@@ -2,7 +2,7 @@ import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
 import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
-import { initReport, openReport, setSends } from './report.js?v=5.9';
+import { initReport, openReport, setSends, shareWeeklyPdf } from './report.js?v=6.6';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock } from './stock.js?v=6.4';
 
 // ---------- helpers ----------
@@ -35,7 +35,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '6.5'; // also update ?v= in index.html
+const APP_VERSION = '6.6'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -441,7 +441,7 @@ function weeklySummary() {
     html += missed.reverse().map((x) => `<li><b>${esc(x.med.name)}</b> · ${esc(amount(x.med, x.med.dose || 1))} · ${dayName(x.d)} ב-${x.time}</li>`).join('');
     html += `</ul>`;
   }
-  return html + `</div>`;
+  return html + `<div class="sum-actions"><button class="secondary small-btn" data-act="weeklyPdf"><i class="ti ti-file-type-pdf"></i> שלח PDF</button></div></div>`;
 }
 
 function renderMeds() {
@@ -594,6 +594,7 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'export') exportData();
   else if (act === 'prnGive') openPrn(el.dataset.med);
   else if (act === 'report') openReport();
+  else if (act === 'weeklyPdf') shareWeeklyPdf(el.closest('.summary').outerHTML);
   else if (act === 'prnDel') prnDelete(el.dataset.key);
   else if (act === 'doUpdate') hardUpdate();
   else if (act === 'checkUpdate') { if (await checkUpdate(true)) hardUpdate(); }
