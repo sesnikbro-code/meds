@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '3.4'; // also update ?v= in index.html
+const APP_VERSION = '3.5'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -52,14 +52,81 @@ async function checkUpdate(showResult = false) {
   return newVersion;
 }
 // Clear the stored app files and load the newest version. Data (meds, marks, summaries) is not touched.
+// Update meter: a small colourful bar at the top showing progress and time until the update finishes.
+const meter = {
+  el: null, t0: 0, timer: null,
+  show(label) {
+    if (!this.el) {
+      this.el = document.createElement('div');
+      this.el.className = 'upd-meter';
+      this.el.innerHTML = '<div class="upd-row"><span class="upd-label"></span><span class="upd-pct"></span></div><div class="upd-track"><div class="upd-fill"></div></div><div class="upd-time"></div>';
+      document.body.appendChild(this.el);
+    }
+    this.el.classList.remove('done', 'hide');
+    this.t0 = performance.now();
+    this.el.querySelector('.upd-label').textContent = label;
+    this.set(0);
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 100);
+  },
+  set(p) {
+    this.p = p;
+    this.el.querySelector('.upd-fill').style.width = `${Math.round(p)}%`;
+    this.el.querySelector('.upd-pct').textContent = `${Math.round(p)}%`;
+    this.tick();
+  },
+  tick() {
+    const sec = (performance.now() - this.t0) / 1000;
+    const left = this.p > 5 && this.p < 100 ? Math.max(0, sec * (100 - this.p) / this.p) : null;
+    this.el.querySelector('.upd-time').textContent = `${sec.toFixed(1)} שנ׳${left != null ? ` · עוד כ-${left.toFixed(1)} שנ׳` : ''}`;
+  },
+  done(label, sec) {
+    clearInterval(this.timer);
+    this.el.classList.add('done');
+    this.el.querySelector('.upd-label').textContent = label;
+    this.el.querySelector('.upd-fill').style.width = '100%';
+    this.el.querySelector('.upd-pct').textContent = '✓';
+    this.el.querySelector('.upd-time').textContent = sec != null ? `העדכון לקח ${sec.toFixed(1)} שנ׳` : '';
+    setTimeout(() => this.el.classList.add('hide'), 3500);
+  },
+};
+
+// Download the new version's files with progress, clear the old stored app, reload. Data is not touched.
 async function hardUpdate() {
-  toast('מעדכן…');
+  const target = newVersion || (await latestVersion()) || '';
+  meter.show(`מעדכן לגרסה ${target}…`);
+  const started = Date.now();
+  const get = (u) => fetch(u, { cache: 'reload' }).then((r) => r.text()).catch(() => '');
   try {
+    const html = await get(`index.html?u=${Date.now()}`);
+    meter.set(10);
+    const files = new Set([...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css|json|png)(?:\?[^"]*)?)"/g)].map((m) => m[1]).filter((u) => !/^https?:/.test(u)));
+    const appSrc = [...files].find((f) => f.startsWith('app.js'));
+    if (appSrc) {
+      const app = await get(appSrc);
+      for (const m of app.matchAll(/from '\.\/([^']+)'/g)) files.add(m[1]);
+    }
+    files.add('sw.js');
+    const list = [...files];
+    let n = 0;
+    await Promise.all(list.map((f) => get(f).then(() => { n++; meter.set(10 + (n / list.length) * 75); })));
     for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.unregister();
+    meter.set(92);
     for (const k of await caches.keys()) await caches.delete(k);
+    meter.set(100);
   } catch { /* still reload */ }
-  location.replace(`${location.pathname}?v=${Date.now()}`);
+  try { sessionStorage.setItem('updated', JSON.stringify({ from: APP_VERSION, started })); } catch { /* ignore */ }
+  setTimeout(() => location.replace(`${location.pathname}?v=${Date.now()}`), 250);
 }
+// After the reload: finish the meter with the total time.
+try {
+  const u = JSON.parse(sessionStorage.getItem('updated') || 'null');
+  if (u) {
+    sessionStorage.removeItem('updated');
+    meter.show('');
+    meter.done(`עודכן לגרסה ${APP_VERSION}`, (Date.now() - u.started) / 1000);
+  }
+} catch { /* ignore */ }
 const updateBanner = () => newVersion
   ? `<div class="sync update" data-act="doUpdate"><i class="ti ti-download"></i> גרסה ${newVersion} מוכנה · <b>לחץ לעדכון</b></div>` : '';
 $('#ver').addEventListener('click', async () => { if (newVersion || await checkUpdate(true)) hardUpdate(); });

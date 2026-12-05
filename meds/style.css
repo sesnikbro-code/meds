@@ -252,3 +252,18 @@ textarea { font: inherit; resize: vertical; }
 .big-save { flex: 1; font-size: 17px; padding: 12px 18px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .repeat-hint { display: block; font-size: 13px; color: var(--accent); margin-top: 4px; }
 .dot.none { opacity: .25; }
+
+/* update meter */
+.upd-meter { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 12px; right: 12px; z-index: 100;
+  background: linear-gradient(135deg, #002776, #0b3d91); color: #fff; border-radius: 16px; padding: 10px 14px 9px;
+  box-shadow: 0 8px 24px rgba(0, 39, 118, .35); transition: opacity .5s, transform .5s; font-size: 14px; }
+.upd-meter.hide { opacity: 0; transform: translateY(-120%); pointer-events: none; }
+.upd-row { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.upd-pct { font-variant-numeric: tabular-nums; color: #FFDF00; font-size: 16px; }
+.upd-track { height: 10px; border-radius: 999px; background: rgba(255,255,255,.18); overflow: hidden; margin: 7px 0 5px; }
+.upd-fill { height: 100%; width: 0; border-radius: 999px; transition: width .25s ease-out;
+  background: repeating-linear-gradient(45deg, #FFDF00 0 10px, #00C04B 10px 20px); background-size: 28px 28px;
+  animation: upd-stripes .6s linear infinite; box-shadow: 0 0 10px rgba(255,223,0,.7); }
+.upd-meter.done .upd-fill { animation: none; background: linear-gradient(90deg, #00C04B, #FFDF00); }
+.upd-time { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
+@keyframes upd-stripes { from { background-position: 0 0; } to { background-position: 28px 0; } }
