@@ -59,17 +59,31 @@ function build() {
     <div class="rp-sign">${signature(sender)}<div class="rp-stamp"><div class="st-name">${esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div></div>`);
   T.push(`*סיכום טיפול – אבא*`, `${range} (${days} ימים)`, `נשלח ע"י: ${sender} · ${stampTime}`, '');
 
-  // 1. medication list
-  const fixed = meds.filter((m) => !m.prn);
+  // 1. medication list, like the paper: one row per medication, a column for morning / noon / evening
+  const fixed = meds.filter((m) => !m.prn).sort((a, b) => (a.times?.[0] || '').localeCompare(b.times?.[0] || '') || a.name.localeCompare(b.name, 'he'));
   const prn = meds.filter((m) => m.prn);
-  H.push(`<h3>תרופות קבועות</h3><table class="rp"><tr><th>תרופה</th><th>מינון</th><th>מתי</th><th>למה</th></tr>`);
+  const part = (t) => (t >= '05:00' && t < '12:00' ? 0 : t >= '12:00' && t < '17:00' ? 1 : 2);
+  const PARTS = ['בוקר', 'צהריים', 'ערב'];
+  H.push(`<h3>תרופות קבועות</h3><table class="rp"><tr><th>תרופה</th><th>מינון</th><th>בוקר</th><th>צהריים</th><th>ערב</th><th>למה</th><th>הערה</th></tr>`);
   T.push('*תרופות קבועות*');
   for (const m of fixed) {
-    const when = `${repeatText(m) || 'כל יום'} ${(m.times || []).join(', ')}`;
-    H.push(`<tr><td><b>${esc(m.name)}</b></td><td>${esc(amount(m, m.dose || 1))}</td><td>${esc(when)}</td><td>${esc(m.purpose || '')}</td></tr>`);
-    T.push(`- ${m.name}: ${amount(m, m.dose || 1)} · ${when}${m.purpose ? ` · ${m.purpose}` : ''}`);
+    const cells = ['', '', ''];
+    for (const t of m.times || []) cells[part(t)] = cells[part(t)] ? `${cells[part(t)]}, ${t}` : t;
+    const extra = [repeatText(m), m.withMed && S.meds[m.withMed] ? `רק בימים של ${S.meds[m.withMed].name}` : '', m.note].filter(Boolean).join(' · ');
+    H.push(`<tr><td><b>${esc(m.name)}</b></td><td>${esc(amount(m, m.dose || 1))}</td>${cells.map((c) => `<td class="c">${c ? `✓<div class="small">${c}</div>` : ''}</td>`).join('')}<td>${esc(m.purpose || '')}</td><td class="small">${esc(extra)}</td></tr>`);
+    const when = cells.map((c, i) => (c ? PARTS[i] : '')).filter(Boolean).join(', ');
+    T.push(`- ${m.name}: ${amount(m, m.dose || 1)} · ${when}${extra ? ` · ${extra}` : ''}${m.purpose ? ` · ${m.purpose}` : ''}`);
   }
   H.push('</table>');
+  if (prn.length) {
+    H.push(`<h3>תרופות לפי הצורך</h3><table class="rp"><tr><th>תרופה</th><th>כמות רגילה</th><th>למה</th><th>הערה</th></tr>`);
+    T.push('', '*תרופות לפי הצורך*');
+    for (const m of prn) {
+      H.push(`<tr><td><b>${esc(m.name)}</b></td><td>${esc(amount(m, m.dose || 1))}</td><td>${esc(m.purpose || '')}</td><td class="small">${esc(m.note || '')}</td></tr>`);
+      T.push(`- ${m.name}: ${amount(m, m.dose || 1)}${m.purpose ? ` · ${m.purpose}` : ''}${m.note ? ` · ${m.note}` : ''}`);
+    }
+    H.push('</table>');
+  }
   T.push('');
 
   // 2. fixed doses: per medication, how many taken / missed and on which days (no hours)
@@ -93,35 +107,28 @@ function build() {
   H.push(`<tr class="sum"><td>סה"כ</td><td>${allTaken} מתוך ${allDue}</td><td>${allDue - allTaken || '—'}</td><td></td></tr></table>`);
   T.push('');
 
-  // 3. "as needed" (e.g. oxygen): every time it was given + total per day
+  // 3. "as needed" (e.g. oxygen): one row for every time it was given, then the total
   for (const m of prn) {
     const rows = Object.values(S.log).filter((e) => e.prn && e.medId === m.id && dates.includes(e.date))
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    H.push(`<h3>${esc(m.name)} – לפי הצורך</h3>`);
-    T.push(`*${m.name} – לפי הצורך*`);
-    if (!rows.length) { H.push('<div class="rp-note">לא ניתן בתקופה הזו</div>'); T.push('לא ניתן בתקופה הזו', ''); continue; }
-    const byDay = new Map();
-    for (const e of rows) { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); }
+    if (!rows.length) continue;
     const flow = m.form === 'oxygen'; // oxygen is a flow rate: show the average, not a sum
-    H.push(`<table class="rp"><tr><th>תאריך</th><th>פעמים</th><th>${flow ? 'זרימה ממוצעת' : 'סה"כ'}</th><th>פירוט</th></tr>`);
+    H.push(`<h3>${esc(m.name)} – מתי ניתן</h3><table class="rp"><tr><th>יום</th><th>שעה</th><th>${flow ? 'זרימה' : 'כמות'}</th><th>מי נתן</th><th>הערה</th></tr>`);
+    T.push(`*${m.name} – מתי ניתן*`);
     let grand = 0;
-    for (const [date, list] of byDay) {
-      const total = list.reduce((n, e) => n + (Number(e.amount) || 0), 0);
-      grand += total;
-      const detail = list.map((e) => `${e.time} ${amount(m, Number(e.amount) || 0)}${e.note ? ` (${e.note})` : ''}`).join(', ');
-      const d = new Date(date + 'T12:00');
-      const shown = flow ? Math.round((total / list.length) * 10) / 10 : total;
-      H.push(`<tr><td>${DAYS[d.getDay()]} ${short(date)}</td><td>${list.length}</td><td><b>${esc(amount(m, shown))}</b></td><td class="small">${esc(detail)}</td></tr>`);
-      T.push(`- ${short(date)}: ${list.length} פעמים, ${flow ? 'ממוצע' : 'סה"כ'} ${amount(m, shown)} (${detail})`);
+    const daysUsed = new Set();
+    for (const e of rows) {
+      const n = Number(e.amount) || 0;
+      grand += n; daysUsed.add(e.date);
+      const d = new Date(e.date + 'T12:00');
+      H.push(`<tr><td>${DAYS[d.getDay()]} ${short(e.date)}</td><td>${e.time}</td><td>${esc(amount(m, n))}</td><td>${esc(e.by || '')}</td><td>${esc(e.note || '')}</td></tr>`);
+      T.push(`- ${short(e.date)} ${e.time}: ${amount(m, n)}${e.note ? ` (${e.note})` : ''}`);
     }
-    if (flow) {
-      const avg = Math.round((grand / rows.length) * 10) / 10;
-      H.push(`<tr class="sum"><td>סה"כ</td><td>${rows.length}</td><td>${esc(amount(m, avg))}</td><td>${Math.round((rows.length / byDay.size) * 10) / 10} פעמים ביום בממוצע</td></tr></table>`);
-      T.push(`סה"כ: ${rows.length} פעמים, זרימה ממוצעת ${amount(m, avg)}`, '');
-    } else {
-      H.push(`<tr class="sum"><td>סה"כ</td><td>${rows.length}</td><td>${esc(amount(m, grand))}</td><td>ממוצע ליום: ${esc(amount(m, Math.round((grand / byDay.size) * 10) / 10))}</td></tr></table>`);
-      T.push(`סה"כ: ${rows.length} פעמים, ${amount(m, grand)}`, '');
-    }
+    const sumTxt = flow
+      ? `${rows.length} פעמים · זרימה ממוצעת ${amount(m, Math.round((grand / rows.length) * 10) / 10)}`
+      : `${rows.length} פעמים · סה"כ ${amount(m, grand)}`;
+    H.push(`<tr class="sum"><td colspan="5">סה"כ: ${esc(sumTxt)} · ב-${daysUsed.size} ${daysUsed.size === 1 ? 'יום' : 'ימים'}</td></tr></table>`);
+    T.push(`סה"כ: ${sumTxt}`, '');
   }
 
   // 4. doctors and visits
@@ -132,7 +139,7 @@ function build() {
     for (const d of docs) {
       const open = [...d.bring.filter((x) => !x.done).map((x) => `להביא: ${x.text}`), ...d.after.filter((x) => !x.done).map((x) => x.text)];
       const appt = apptText(d, false).replace(/<[^>]+>/g, '');
-      H.push(`<tr><td><b>${esc(d.name)}</b>${d.doctor ? `<br><span class="small">${esc(d.doctor)}</span>` : ''}</td><td>${esc(appt)}</td><td class="small">${esc(open.join(' · ')) || '—'}</td></tr>`);
+      H.push(`<tr><td><b>${esc(d.name)}</b>${d.doctor ? `<br><span class="small">${esc(d.doctor)}</span>` : ''}</td><td>${esc(appt)}</td><td class="small">${open.length ? open.map(esc).join('<br>') : '—'}</td></tr>`);
       T.push(`- ${d.name}${d.doctor ? ` (${d.doctor})` : ''}: ${appt}${open.length ? ` · ${open.join(' · ')}` : ''}`);
     }
     H.push('</table>');
