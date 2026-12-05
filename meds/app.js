@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '4.0'; // also update ?v= in index.html
+const APP_VERSION = '4.1'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -81,14 +81,14 @@ const meter = {
     const left = this.p > 5 && this.p < 100 ? Math.max(0, sec * (100 - this.p) / this.p) : null;
     this.el.querySelector('.upd-time').textContent = `${sec.toFixed(1)} שנ׳${left != null ? ` · עוד כ-${left.toFixed(1)} שנ׳` : ''}`;
   },
-  done(label, sec, what = 'העדכון') {
+  done(label, sec, what = 'העדכון', hideAfter = 3500) {
     clearInterval(this.timer);
     this.el.classList.add('done');
     this.el.querySelector('.upd-label').textContent = label;
     this.el.querySelector('.upd-fill').style.width = '100%';
     this.el.querySelector('.upd-pct').textContent = '✓';
     this.el.querySelector('.upd-time').textContent = sec != null ? `${what} לקח ${sec.toFixed(1)} שנ׳` : '';
-    setTimeout(() => this.el.classList.add('hide'), 3500);
+    setTimeout(() => this.el.classList.add('hide'), hideAfter);
   },
   hide() { clearInterval(this.timer); if (this.el) this.el.classList.add('hide'); },
 };
@@ -136,7 +136,7 @@ try {
     meter.show('מרענן…');
     meter.t0 -= Date.now() - t0;
     meter.set(60);
-    refreshMeter = () => { meter.set(100); meter.done('הדף רוענן', (Date.now() - t0) / 1000, 'הרענון'); refreshMeter = null; };
+    refreshMeter = () => { meter.set(100); meter.done('הדף רוענן', (Date.now() - t0) / 1000, 'הרענון', 900); refreshMeter = null; };
     setTimeout(() => refreshMeter?.(), 8000); // never leave it hanging
   }
 } catch { /* ignore */ }
