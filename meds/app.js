@@ -37,7 +37,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '7.0'; // also update ?v= in index.html
+const APP_VERSION = '7.1'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -296,6 +296,25 @@ function emptyState() {
     <h2>הוסף את התרופה הראשונה</h2><div>לחץ על "הוסף" למטה, הכנס שם, שעות וכמות.</div></div>`;
 }
 
+// Fold a time group on the Today screen; remembered on this phone until tapped again
+const PARTS = [
+  { key: 'morning', label: 'בוקר', icon: 'ti-sunrise', from: '05:00' },
+  { key: 'noon', label: 'צהריים', icon: 'ti-sun', from: '12:00' },
+  { key: 'afternoon', label: 'לקראת ערב', icon: 'ti-sun-low', from: '16:00' },
+  { key: 'evening', label: 'ערב', icon: 'ti-sunset', from: '19:00' },
+  { key: 'night', label: 'לילה', icon: 'ti-moon', from: '22:00' },
+];
+function partOf(t) {
+  if (t < '05:00') return PARTS[4];
+  return PARTS.slice().reverse().find((p) => t >= p.from);
+}
+const isFolded = (k) => (LS.get('folded', []) || []).includes(k);
+function toggleFold(k) {
+  const f = new Set(LS.get('folded', []) || []);
+  f.has(k) ? f.delete(k) : f.add(k);
+  LS.set('folded', [...f]);
+  render();
+}
 function renderToday() {
   const d = addDays(new Date(), dayOffset);
   const date = ymd(d);
@@ -319,7 +338,24 @@ function renderToday() {
 
   const groups = new Map();
   for (const s of slots) { if (!groups.has(s.time)) groups.set(s.time, []); groups.get(s.time).push(s); }
+  let curPart = null, partShut = false;
   for (const [time, items] of groups) {
+    const part = partOf(time);
+    if (part.key !== curPart) {
+      curPart = part.key;
+      partShut = isFolded(part.key);
+      const pItems = slots.filter((x) => partOf(x.time).key === part.key);
+      const pPending = pItems.filter((x) => !S.log[keyOf(date, x.med.id, x.time)]);
+      const pLate = pPending.some((x) => isLate(date, x.time));
+      const times = [...new Set(pItems.map((x) => x.time))];
+      html += `<div class="part-head${partShut ? ' folded' : ''}${pLate ? ' late' : ''}" data-act="fold" data-key="${part.key}">
+        <i class="ti ${part.icon}"></i><span>${part.label}</span><span class="part-times">${times.join(' · ')}</span><i class="ti ti-chevron-down fold-ic"></i></div>`;
+      if (partShut) {
+        const done = pItems.length - pPending.length;
+        html += `<button class="fold-peek ${pLate ? 'late' : ''}" data-act="fold" data-key="${part.key}"><span>${pItems.length} מנות · ${done === pItems.length ? 'הכל נלקח ✓' : `${done} נלקחו, ${pPending.length} עוד לא`}</span><span class="fold-more">הצג <i class="ti ti-chevron-down"></i></span></button>`;
+      }
+    }
+    if (partShut) continue;
     const pending = items.filter((s) => !S.log[keyOf(date, s.med.id, time)]);
     const late = pending.length > 0 && isLate(date, time);
     const snz = LS.get('snoozed', {});
@@ -362,7 +398,13 @@ function prnGiven(date, medId) {
 function prnSection(date) {
   const meds = prnMeds(date);
   if (!meds.length) return '';
-  let html = `<div class="time-head"><span>לפי הצורך</span></div><div class="card">`;
+  const shut = isFolded('prn');
+  let html = `<div class="part-head${shut ? ' folded' : ''}" data-act="fold" data-key="prn"><i class="ti ti-hand-finger"></i><span>לפי הצורך</span><span class="part-times"></span><i class="ti ti-chevron-down fold-ic"></i></div>`;
+  if (shut) {
+    const n = meds.reduce((c, m) => c + prnGiven(date, m.id).length, 0);
+    return html + `<button class="fold-peek" data-act="fold" data-key="prn"><span>${meds.length} תרופות לפי הצורך · ${n ? `ניתן היום ${n} ${n === 1 ? 'פעם' : 'פעמים'}` : 'לא ניתן היום'}</span><span class="fold-more">הצג <i class="ti ti-chevron-down"></i></span></button>`;
+  }
+  html += `<div class="card">`;
   for (const med of meds) {
     const given = prnGiven(date, med.id);
     const total = given.reduce((n, [, e]) => n + (Number(e.amount) || 0), 0);
@@ -599,6 +641,7 @@ document.addEventListener('click', async (ev) => {
   if (act === 'noteDel') { await notesAction(act, el); return; }
   if (act === 'goStock') { view = 'stock'; render(); return; }
   if (act?.startsWith('v') && await vitalsAction(act, el)) return;
+  if (act === 'fold') { toggleFold(el.dataset.key); return; }
   if (act === 'go') { view = el.dataset.view; dayOffset = 0; render(); window.scrollTo(0, 0); return; }
   if (act === 'home') { view = 'home'; render(); window.scrollTo(0, 0); return; }
   if (act === 'settings') { view = 'settings'; render(); }

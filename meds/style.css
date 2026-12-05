@@ -510,3 +510,23 @@ body.home-view main { padding-bottom: 24px; }
 .note-del-form .nd-opt { flex-direction:row !important; align-items:center !important; }
 .note-del-form .nd-opt input { flex:none; width:20px !important; height:20px; margin:0 !important; padding:0 !important; }
 .note-del-form .nd-opt span { flex:1; }
+
+/* ---- foldable time groups on Today ---- */
+.fold-tap { cursor:pointer; display:inline-flex; align-items:center; gap:4px; user-select:none; }
+.fold-ic { font-size:16px; transition:transform .15s; }
+.time-head.folded .fold-ic { transform:rotate(90deg); }
+.fold-peek { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:11px 14px; font:inherit; font-size:13.5px; color:#3d5546;
+  background:var(--card,#fff); border:1px solid var(--line); border-radius:12px; cursor:pointer;
+  box-shadow:0 4px 0 -1px #fff, 0 4px 0 0 var(--line), 0 8px 0 -2px #fff, 0 8px 0 -1px var(--line); margin-bottom:12px; }
+.fold-peek.late { border-color:#E9B8B3; color:var(--bad-dark); }
+.fold-more { color:var(--accent); font-weight:600; white-space:nowrap; display:inline-flex; align-items:center; gap:2px; }
+.card.summary { margin-bottom: 78px; }
+
+.part-head { display:flex; align-items:center; gap:7px; margin:18px 2px 4px; padding:8px 12px; border-radius:12px; background:var(--tint); color:var(--accent-dark); font-weight:700; font-size:16px; cursor:pointer; user-select:none; }
+.part-head > i:first-child { font-size:20px; }
+.part-head .part-times { flex:1; font-size:12.5px; font-weight:500; color:#6b8174; }
+.part-head .fold-ic { font-size:18px; }
+.part-head.folded .fold-ic { transform:rotate(90deg); }
+.part-head.late { background:#FBE9E7; color:var(--bad-dark); }
+.part-head + .time-head { margin-top:8px; }
+.part-head + .fold-peek { margin-top:6px; }
