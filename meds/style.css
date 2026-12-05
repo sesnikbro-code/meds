@@ -245,3 +245,5 @@ textarea { font: inherit; resize: vertical; }
 .add-item input { flex: 1; padding: 8px 10px; }
 .appt-banner { cursor: pointer; background: var(--tint); color: var(--accent-dark); }
 .ocr-text { white-space: pre-wrap; unicode-bidi: plaintext; text-align: start; background: var(--tint); border-radius: 10px; padding: 10px 12px; margin: 6px 0; font-size: 15px; line-height: 1.7; }
+.sync.update { background: #E7F6EC; color: #1E7A3C; cursor: pointer; }
+.top .ver { cursor: pointer; }

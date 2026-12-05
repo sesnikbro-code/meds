@@ -33,8 +33,36 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '3.1'; // also update ?v= in index.html
+const APP_VERSION = '3.2'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
+
+// ---------- updates from inside the app ----------
+let newVersion = null;
+async function latestVersion() {
+  try {
+    const t = await fetch(`app.js?check=${Date.now()}`, { cache: 'no-store' }).then((r) => r.text());
+    return t.match(/APP_VERSION = '([\d.]+)'/)?.[1] || null;
+  } catch { return null; }
+}
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkUpdate(showResult = false) {
+  const v = await latestVersion();
+  if (v && newer(v, APP_VERSION)) { newVersion = v; $('#ver').innerHTML = `גרסה ${APP_VERSION} · <b>יש עדכון</b>`; render(); }
+  else if (showResult) toast(v ? 'יש לך את הגרסה האחרונה' : 'אין חיבור לאינטרנט');
+  return newVersion;
+}
+// Clear the stored app files and load the newest version. Data (meds, marks, summaries) is not touched.
+async function hardUpdate() {
+  toast('מעדכן…');
+  try {
+    for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.unregister();
+    for (const k of await caches.keys()) await caches.delete(k);
+  } catch { /* still reload */ }
+  location.replace(`${location.pathname}?v=${Date.now()}`);
+}
+const updateBanner = () => newVersion
+  ? `<div class="sync update" data-act="doUpdate"><i class="ti ti-download"></i> גרסה ${newVersion} מוכנה · <b>לחץ לעדכון</b></div>` : '';
+$('#ver').addEventListener('click', async () => { if (newVersion || await checkUpdate(true)) hardUpdate(); });
 
 // ---------- state ----------
 let S = { meds: {}, log: {} };
@@ -101,7 +129,7 @@ function renderToday() {
   const date = ymd(d);
   const label = dayOffset === 0 ? 'היום' : dayOffset === -1 ? 'אתמול' : dayOffset === 1 ? 'מחר'
     : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
-  let html = sync.mode === 'local' || (sync.status === 'ok' && navigator.onLine) ? '' : syncBanner();
+  let html = updateBanner() + (sync.mode === 'local' || (sync.status === 'ok' && navigator.onLine) ? '' : syncBanner());
   if (dayOffset === 0) html += upcomingBanner();
   if ('Notification' in window && Notification.permission !== 'granted') {
     html += Notification.permission === 'denied'
@@ -255,6 +283,10 @@ function renderSettings() {
       : `<p>אשר התראות כדי לקבל תזכורת בשעת כל תרופה.</p>
         <button class="primary" data-act="askNotif"><i class="ti ti-bell"></i> הפעל תזכורות</button>`}
     </div>
+    <h2>עדכון גרסה</h2><div class="card">
+      <p>הגרסה שלך: ${APP_VERSION}${newVersion ? ` · זמינה גרסה ${newVersion}` : ''}</p>
+      <div class="btn-row"><button class="${newVersion ? 'primary' : 'secondary'}" data-act="${newVersion ? 'doUpdate' : 'checkUpdate'}"><i class="ti ti-refresh"></i> ${newVersion ? 'עדכן עכשיו' : 'בדוק אם יש עדכון'}</button></div>
+    </div>
     <h2>גיבוי</h2><div class="card">
       <p>שמירת כל הנתונים לקובץ, למקרה הצורך.</p>
       <button class="secondary" data-act="export"><i class="ti ti-download"></i> הורד גיבוי</button>
@@ -317,6 +349,8 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'askNotif') { await Notification.requestPermission(); render(); checkReminders(); }
   else if (act === 'testNotif') notify('בדיקה', 'כך תיראה התזכורת לתרופה', 'test');
   else if (act === 'export') exportData();
+  else if (act === 'doUpdate') hardUpdate();
+  else if (act === 'checkUpdate') { if (await checkUpdate(true)) hardUpdate(); }
 });
 
 async function shareLink(link) {
@@ -613,6 +647,9 @@ async function start() {
   }
 
   setInterval(() => { checkReminders(); if (view === 'today') render(); }, 30000);
+  checkUpdate();
+  setInterval(checkUpdate, 30 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkReminders(); } });
   window.addEventListener('online', render);
   window.addEventListener('offline', render);
