@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FBF4F7">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=5.8">
+  <link rel="manifest" href="manifest.json?v=5.9">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=5.8">
+  <link rel="stylesheet" href="style.css?v=5.9">
 </head>
 <body class="locked">
   <header class="top">
@@ -26,6 +26,7 @@
     <button data-view="today" type="button"><i class="ti ti-list-check"></i><span>היום</span></button>
     <button data-view="progress" type="button"><i class="ti ti-chart-bar"></i><span>התקדמות</span></button>
     <button data-view="meds" type="button"><i class="ti ti-stethoscope"></i><span>טיפול</span></button>
+    <button data-view="stock" type="button"><i class="ti ti-package"></i><span>מלאי</span></button>
     <button data-view="docs" type="button"><i class="ti ti-file-description"></i><span>סיכומים</span></button>
   </nav>
 
@@ -192,6 +193,28 @@
     </div>
   </dialog>
 
+  <dialog id="stockDialog">
+    <form id="stockForm" class="doc-form">
+      <h2 id="stockTitle">מלאי</h2>
+      <div class="row2">
+        <label>כמה יש עכשיו בבית
+          <input name="count" type="number" min="0" step="0.5" placeholder="למשל 100">
+        </label>
+        <label>כמה יש בקופסה אחת
+          <input name="box" type="number" min="0" step="0.5" placeholder="למשל 100">
+        </label>
+      </div>
+      <p class="muted">בכמות של <span id="stockUnit">טבליות</span>. כמות הקופסה משמשת לכפתור "הוסף קופסה".</p>
+      <label>להתריע כשנשאר מלאי לפחות מ-
+        <input name="alertDays" type="number" min="0" max="60" value="5"> ימים
+      </label>
+      <div class="dialog-actions">
+        <button type="submit" class="primary big-save"><i class="ti ti-device-floppy"></i> שמור</button>
+        <button type="button" class="ghost" id="stockCancel">ביטול</button>
+      </div>
+    </form>
+  </dialog>
+
   <input type="file" id="docFiles" accept="image/*" multiple hidden>
   <dialog id="docDialog">
     <form id="docForm" class="doc-form">
@@ -228,6 +251,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=5.8"></script>
+  <script type="module" src="app.js?v=5.9"></script>
 </body>
 </html>

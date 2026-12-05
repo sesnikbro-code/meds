@@ -1,0 +1,143 @@
+// Stock: how much of each medication is at home. Goes down by itself with every "לקחתי" / "נתתי"
+// (in the medication's own units), shared with the whole family, and warns before it runs out.
+
+let ctx = null; // { S, store, esc, amount, formOf, activeMeds, toast, notify, remindersOff, ymd, addDays, render }
+let editing = null;
+const $ = (s) => document.querySelector(s);
+const DEFAULT_ALERT_DAYS = 5;
+const REPEAT_FACTOR = { daily: 1, d2: 1 / 2, d3: 1 / 3, weekly: 1 / 7, monthly: 1 / 30, yearly: 1 / 365 };
+
+// Average use per day, in the medication's units.
+export function perDay(m) {
+  if (m.prn) {
+    // as needed: average of the last 14 days
+    const since = ctx.ymd(ctx.addDays(new Date(), -13));
+    const used = Object.values(ctx.S.log).filter((e) => e.prn && e.medId === m.id && e.date >= since)
+      .reduce((n, e) => n + (Number(e.amount) || 0), 0);
+    return used / 14;
+  }
+  return (m.dose || 1) * (m.times || []).length * (REPEAT_FACTOR[m.repeat || 'daily'] ?? 1);
+}
+export function daysLeft(m) {
+  if (m.stock == null) return null;
+  const d = perDay(m);
+  return d > 0 ? Math.floor(m.stock / d) : null;
+}
+const tracked = (m) => m.form !== 'oxygen';
+export function isLow(m) {
+  if (m.stock == null || !tracked(m)) return false;
+  if (m.stock <= 0) return true;
+  const left = daysLeft(m);
+  return left != null && left <= (m.alertDays ?? DEFAULT_ALERT_DAYS);
+}
+export function lowMeds() { return ctx.activeMeds().filter(isLow); }
+
+// Banner for the Today screen
+export function stockBanner() {
+  const low = lowMeds();
+  if (!low.length) return '';
+  const txt = low.map((m) => `${ctx.esc(m.name)} (${m.stock <= 0 ? 'נגמר' : `נשארו ${ctx.esc(ctx.amount(m, m.stock))}`})`).join(' · ');
+  return `<div class="sync stock-alert" data-act="goStock"><i class="ti ti-package-off"></i> <span><b>מלאי נמוך:</b> ${txt}</span></div>`;
+}
+
+// Once a day per medication, a notification on phones that have reminders on.
+export function checkLowStock() {
+  if (ctx.remindersOff()) return;
+  const today = ctx.ymd(new Date());
+  let sent = {};
+  try { sent = JSON.parse(localStorage.getItem('stockNotified') || '{}'); } catch { /* ignore */ }
+  for (const m of lowMeds()) {
+    if (sent[m.id] === today) continue;
+    sent[m.id] = today;
+    const left = daysLeft(m);
+    ctx.notify(`מלאי נמוך: ${m.name}`, m.stock <= 0 ? 'נגמר! צריך לקנות או להביא מהקופה.'
+      : `נשארו ${ctx.amount(m, m.stock)}${left != null ? `, מספיק לעוד כ-${left} ימים` : ''}. הגיע הזמן לחדש.`, `stock-${m.id}`);
+  }
+  localStorage.setItem('stockNotified', JSON.stringify(sent));
+}
+
+export function renderStock(main) {
+  const { esc, amount, formOf } = ctx;
+  const meds = ctx.activeMeds().filter(tracked).sort((a, b) => {
+    const la = a.stock == null ? 1e9 : daysLeft(a) ?? 1e8, lb = b.stock == null ? 1e9 : daysLeft(b) ?? 1e8;
+    return la - lb || a.name.localeCompare(b.name, 'he');
+  });
+  const counted = meds.filter((m) => m.stock != null);
+  const notCounted = meds.filter((m) => m.stock == null);
+  let html = `<div class="stock-intro">המלאי יורד לבד בכל "לקחתי" ו"נתתי", ומתעדכן אצל כולם. כשמשהו עומד להיגמר, מופיעה התראה.</div>`;
+  if (!meds.length) html += `<div class="empty">אין עדיין תרופות</div>`;
+  for (const m of counted) {
+    const left = daysLeft(m);
+    const low = isLow(m);
+    const full = Math.max(m.stockFull || 0, m.stock, m.boxSize || 0);
+    const pct = full ? Math.max(0, Math.min(100, (m.stock / full) * 100)) : 0;
+    const until = left != null ? ctx.addDays(new Date(), left) : null;
+    html += `<div class="card stock-card ${m.stock <= 0 ? 'out' : low ? 'low' : ''}">
+      <div class="stock-row">
+        <div class="med-ic"><i class="ti ${formOf(m).icon}"></i></div>
+        <div class="info"><div class="name">${esc(m.name)}</div>
+          <div class="stock-left"><b>${m.stock <= 0 ? 'נגמר' : `נשארו ${esc(amount(m, m.stock))}`}</b>${left != null && m.stock > 0 ? ` · מספיק לעוד כ-${left} ימים (עד ${until.getDate()}.${until.getMonth() + 1})` : m.prn ? ' · לפי הצורך' : ''}</div>
+        </div>
+        <button class="icon-btn" data-act="stockEdit" data-med="${esc(m.id)}" aria-label="עדכון מלאי"><i class="ti ti-pencil"></i></button>
+      </div>
+      <div class="stock-bar"><div style="width:${pct}%"></div></div>
+      <div class="btn-row stock-btns">
+        <button class="secondary" data-act="stockBox" data-med="${esc(m.id)}"><i class="ti ti-package-import"></i> הוסף קופסה${m.boxSize ? ` (${esc(amount(m, m.boxSize))})` : ''}</button>
+      </div>
+    </div>`;
+  }
+  if (notCounted.length) {
+    html += `<div class="sec-label"><i class="ti ti-package"></i> עוד לא סופרים מלאי</div><div class="card">`;
+    html += notCounted.map((m) => `<div class="stock-row none"><div class="info"><div class="name">${esc(m.name)}</div></div>
+      <button class="secondary small-btn" data-act="stockEdit" data-med="${esc(m.id)}"><i class="ti ti-plus"></i> התחל לספור</button></div>`).join('');
+    html += `</div>`;
+  }
+  main.innerHTML = html;
+}
+
+function openStock(id) {
+  const m = ctx.S.meds[id];
+  if (!m) return;
+  editing = id;
+  const f = $('#stockForm');
+  $('#stockTitle').textContent = `מלאי: ${m.name}`;
+  f.count.value = m.stock ?? '';
+  f.box.value = m.boxSize ?? '';
+  f.alertDays.value = m.alertDays ?? DEFAULT_ALERT_DAYS;
+  $('#stockUnit').textContent = ctx.amount(m, 2).replace(/^2\s*/, '');
+  $('#stockDialog').showModal();
+}
+
+async function save(m, changes, msg) {
+  try { await ctx.store.saveMed({ ...m, ...changes }); ctx.toast(msg); }
+  catch (e) { console.error(e); ctx.toast('השמירה נכשלה, נסה שוב'); }
+}
+
+export function stockAction(act, el) {
+  const m = ctx.S.meds[el.dataset.med];
+  if (act === 'stockEdit') { openStock(el.dataset.med); return true; }
+  if (act === 'stockBox') {
+    if (!m) return true;
+    if (!m.boxSize) { openStock(m.id); ctx.toast('כתוב כמה יש בקופסה'); return true; }
+    const stock = Math.max(0, m.stock || 0) + m.boxSize;
+    save(m, { stock, stockFull: stock }, `נוספה קופסה: עכשיו ${ctx.amount(m, stock)}`);
+    return true;
+  }
+  return false;
+}
+
+export function initStock(c) {
+  ctx = c;
+  $('#stockCancel').onclick = () => $('#stockDialog').close();
+  $('#stockForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const m = ctx.S.meds[editing];
+    if (!m) return;
+    const f = ev.target;
+    const count = f.count.value === '' ? null : Math.max(0, Number(f.count.value));
+    const box = f.box.value === '' ? null : Math.max(0, Number(f.box.value)) || null;
+    const alertDays = Math.max(0, Number(f.alertDays.value) || 0);
+    $('#stockDialog').close();
+    await save(m, { stock: count, stockFull: count, boxSize: box, alertDays }, 'המלאי נשמר');
+  });
+}

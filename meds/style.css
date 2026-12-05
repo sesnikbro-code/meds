@@ -333,3 +333,20 @@ table.rp td.c .small { font-weight: 400; }
 .sec-label { display: flex; align-items: center; gap: 8px; margin: 14px 4px 6px; font-size: 12px; font-weight: 700; letter-spacing: .5px; color: var(--accent); }
 .sec-label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(to left, var(--line), transparent); }
 .sec-label i { font-size: 15px; }
+/* stock */
+.stock-intro { font-size: 13px; color: var(--muted); margin: 0 4px 12px; }
+.stock-card { padding: 12px 14px; margin-bottom: 10px; }
+.stock-card.low { border-color: #F0A040; background: #FFF8EE; }
+.stock-card.out { border-color: var(--bad); background: #FDF0F0; }
+.stock-row { display: flex; align-items: center; gap: 10px; }
+.stock-row .info { flex: 1; min-width: 0; }
+.stock-row.none { padding: 6px 0; border-bottom: 1px solid #F6E3EA; }
+.stock-left { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.stock-left b { color: var(--text); }
+.stock-card.low .stock-left b { color: #B85A00; } .stock-card.out .stock-left b { color: var(--bad-dark); }
+.stock-bar { height: 6px; border-radius: 999px; background: var(--line); margin: 10px 0 8px; overflow: hidden; }
+.stock-bar div { height: 100%; border-radius: 999px; background: #2e9e5b; transition: width .4s; }
+.stock-card.low .stock-bar div { background: #F07A00; } .stock-card.out .stock-bar div { background: var(--bad); }
+.stock-btns button { flex: 1; }
+.stock-alert { background: #FFF1E0; color: #8A4300; cursor: pointer; }
+.nav button span { font-size: 11px; }

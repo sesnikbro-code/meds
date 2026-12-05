@@ -2,7 +2,8 @@ import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
 import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
-import { initReport, openReport, setSends } from './report.js?v=5.6';
+import { initReport, openReport, setSends } from './report.js?v=5.9';
+import { initStock, renderStock, stockAction, stockBanner, checkLowStock } from './stock.js?v=5.9';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -34,7 +35,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '5.8'; // also update ?v= in index.html
+const APP_VERSION = '5.9'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -242,13 +243,13 @@ const main = $('#main');
 
 function render() {
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-  $('#fab').style.display = view === 'settings' || view === 'docs' ? 'none' : '';
-  const titles = { today: 'היום', progress: 'התקדמות', meds: 'טיפול', docs: 'סיכומי רופא', settings: 'הגדרות' };
+  $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' ? 'none' : '';
+  const titles = { today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
   $('#title').textContent = titles[view];
   $('#topActions').innerHTML = view === 'settings'
     ? `<button class="icon-btn" data-act="back" aria-label="חזרה"><i class="ti ti-arrow-right"></i></button>`
     : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`;
-  ({ today: renderToday, progress: renderProgress, meds: renderMeds, docs: renderDocs, settings: renderSettings })[view]();
+  ({ today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
 }
 
 function syncBanner() {
@@ -273,7 +274,7 @@ function renderToday() {
   const date = ymd(d);
   const label = dayOffset === 0 ? 'היום' : dayOffset === -1 ? 'אתמול' : dayOffset === 1 ? 'מחר'
     : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
-  let html = updateBanner() + (sync.mode === 'local' || (sync.status === 'ok' && navigator.onLine) ? '' : syncBanner());
+  let html = updateBanner() + (dayOffset === 0 ? stockBanner() : '') + (sync.mode === 'local' || (sync.status === 'ok' && navigator.onLine) ? '' : syncBanner());
   if (dayOffset === 0) { const appts = upcomingBanner(); if (appts) html += `<div class="sec-label"><i class="ti ti-stethoscope"></i> רופא</div>` + appts; }
   if (!remindersOff() && 'Notification' in window && Notification.permission !== 'granted') {
     html += Notification.permission === 'denied'
@@ -565,6 +566,8 @@ document.addEventListener('click', async (ev) => {
   if (act?.startsWith('doc') && await docsAction(act, el)) return;
   if (act === 'drOpenView') { openDoctorCard(el.dataset.dr); view = 'meds'; render(); return; }
   if (act?.startsWith('dr') && doctorsAction(act, el)) return;
+  if (act?.startsWith('stock') && stockAction(act, el)) return;
+  if (act === 'goStock') { view = 'stock'; render(); return; }
   if (act === 'settings') { view = 'settings'; render(); }
   else if (act === 'back') { view = 'today'; render(); }
   else if (act === 'day') { dayOffset += Number(el.dataset.d); render(); }
@@ -868,6 +871,7 @@ $('#lockForm').addEventListener('submit', async (ev) => {
 });
 
 let sendsCol = null;
+initStock({ get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => remindersOff(), ymd, addDays });
 initReport({ deviceName: () => deviceName(),
   logSend(entry) {
     if (sendsCol) store.F.addDoc(sendsCol, entry).catch(console.error);
@@ -939,6 +943,8 @@ async function start() {
 
   setInterval(() => { checkReminders(); if (view === 'today') render(); }, 30000);
   checkUpdate();
+  setTimeout(checkLowStock, 5000);
+  setInterval(checkLowStock, 60 * 60000);
   setInterval(checkUpdate, 30 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkReminders(); } });
