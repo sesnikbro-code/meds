@@ -268,7 +268,7 @@ textarea { font: inherit; resize: vertical; }
 .upd-time { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
 @keyframes upd-stripes { from { background-position: 0 0; } to { background-position: 28px 0; } }
 html, body { overscroll-behavior-y: contain; }
-.sum-range { font-weight: 600; color: var(--accent-dark); margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
-.sum-pct { margin-inline-start: auto; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #FCEBEB; color: var(--bad-dark); }
+.sum-range { position: relative; font-weight: 600; color: var(--accent-dark); margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
+.sum-pct { position: absolute; inset-inline-end: 0; bottom: -8px; font-size: 10px; line-height: 15px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: #FCEBEB; color: var(--bad-dark); }
 .sum-pct.mid { background: var(--warn-bg); color: var(--warn); }
 .sum-pct.good { background: #E7F6EC; color: #1E7A3C; }
