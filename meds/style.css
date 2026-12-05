@@ -267,3 +267,4 @@ textarea { font: inherit; resize: vertical; }
 .upd-meter.done .upd-fill { animation: none; background: linear-gradient(90deg, #00C04B, #FFDF00); }
 .upd-time { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
 @keyframes upd-stripes { from { background-position: 0 0; } to { background-position: 28px 0; } }
+html, body { overscroll-behavior-y: contain; }

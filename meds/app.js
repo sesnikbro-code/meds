@@ -33,7 +33,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '3.5'; // also update ?v= in index.html
+const APP_VERSION = '3.6'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -76,19 +76,21 @@ const meter = {
     this.tick();
   },
   tick() {
+    if (this.pulling) { this.el.querySelector('.upd-time').textContent = 'שחרר כשהפס מלא'; return; }
     const sec = (performance.now() - this.t0) / 1000;
     const left = this.p > 5 && this.p < 100 ? Math.max(0, sec * (100 - this.p) / this.p) : null;
     this.el.querySelector('.upd-time').textContent = `${sec.toFixed(1)} שנ׳${left != null ? ` · עוד כ-${left.toFixed(1)} שנ׳` : ''}`;
   },
-  done(label, sec) {
+  done(label, sec, what = 'העדכון') {
     clearInterval(this.timer);
     this.el.classList.add('done');
     this.el.querySelector('.upd-label').textContent = label;
     this.el.querySelector('.upd-fill').style.width = '100%';
     this.el.querySelector('.upd-pct').textContent = '✓';
-    this.el.querySelector('.upd-time').textContent = sec != null ? `העדכון לקח ${sec.toFixed(1)} שנ׳` : '';
+    this.el.querySelector('.upd-time').textContent = sec != null ? `${what} לקח ${sec.toFixed(1)} שנ׳` : '';
     setTimeout(() => this.el.classList.add('hide'), 3500);
   },
+  hide() { clearInterval(this.timer); if (this.el) this.el.classList.add('hide'); },
 };
 
 // Download the new version's files with progress, clear the old stored app, reload. Data is not touched.
@@ -119,14 +121,55 @@ async function hardUpdate() {
   setTimeout(() => location.replace(`${location.pathname}?v=${Date.now()}`), 250);
 }
 // After the reload: finish the meter with the total time.
+let refreshMeter = null; // set when the page was refreshed: finished once the data has arrived
 try {
   const u = JSON.parse(sessionStorage.getItem('updated') || 'null');
+  const pulled = Number(sessionStorage.getItem('refreshing') || 0);
+  const nav = performance.getEntriesByType?.('navigation')?.[0];
   if (u) {
     sessionStorage.removeItem('updated');
     meter.show('');
     meter.done(`עודכן לגרסה ${APP_VERSION}`, (Date.now() - u.started) / 1000);
+  } else if (pulled || nav?.type === 'reload') {
+    sessionStorage.removeItem('refreshing');
+    const t0 = pulled || (performance.timeOrigin || Date.now());
+    meter.show('מרענן…');
+    meter.t0 -= Date.now() - t0;
+    meter.set(60);
+    refreshMeter = () => { meter.set(100); meter.done('הדף רוענן', (Date.now() - t0) / 1000, 'הרענון'); refreshMeter = null; };
+    setTimeout(() => refreshMeter?.(), 8000); // never leave it hanging
   }
 } catch { /* ignore */ }
+
+// Pull down from the top of the page to refresh, with the same meter.
+(() => {
+  let y0 = null, pct = 0;
+  const blocked = () => document.body.classList.contains('locked') || document.querySelector('dialog[open]');
+  document.addEventListener('touchstart', (e) => {
+    y0 = window.scrollY <= 0 && !blocked() && e.touches.length === 1 ? e.touches[0].clientY : null;
+    pct = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy < 15 || window.scrollY > 0) { if (pct) { meter.hide(); pct = 0; } return; }
+    if (!pct) { meter.show('משוך לרענון'); meter.pulling = true; }
+    pct = Math.min(100, (dy - 15) / 1.3);
+    meter.set(pct);
+    meter.el.querySelector('.upd-label').textContent = pct >= 100 ? 'שחרר לרענון ↻' : 'משוך לרענון';
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    y0 = null;
+    meter.pulling = false;
+    if (pct >= 100) {
+      meter.el.querySelector('.upd-label').textContent = 'מרענן…';
+      try { sessionStorage.setItem('refreshing', String(Date.now())); } catch { /* ignore */ }
+      setTimeout(() => location.reload(), 150);
+    } else if (pct) meter.hide();
+    pct = 0;
+  });
+})();
 const updateBanner = () => newVersion
   ? `<div class="sync update" data-act="doUpdate"><i class="ti ti-download"></i> גרסה ${newVersion} מוכנה · <b>לחץ לעדכון</b></div>` : '';
 $('#ver').addEventListener('click', async () => { if (newVersion || await checkUpdate(true)) hardUpdate(); });
@@ -721,6 +764,7 @@ async function start() {
   let tookPending = false;
   const onData = (data) => {
     S = data; render();
+    refreshMeter?.();
     if (pendingTake && !tookPending && store) { tookPending = true; takeKeys(pendingTake); }
     checkReminders();
   };
