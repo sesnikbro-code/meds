@@ -538,3 +538,11 @@ body.home-view main { padding-bottom: 24px; }
 .back-btn { width:auto !important; padding:0 10px 0 8px !important; gap:3px; display:inline-flex !important; align-items:center; border-radius:999px !important; background:var(--tint) !important; color:var(--accent-dark) !important; font-size:14px; font-weight:600; }
 .back-btn i { font-size:18px; }
 .time-head button.unsnooze { color:#B3261E; font-weight:600; }
+
+.patch-box { border:1px solid var(--line); border-radius:12px; padding:10px; margin:4px 0 8px; background:#FAFCFA; }
+.patch-title { font-size:13px; font-weight:600; color:var(--accent-dark); margin-bottom:6px; }
+.patch-opts { display:flex; gap:6px; }
+.patch-opts button { flex:1; padding:9px 0; border-radius:10px; border:1px solid var(--line); background:#fff; font:inherit; font-weight:700; color:var(--accent-dark); }
+.patch-tags { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; font-size:13px; }
+.patch-tag { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; border:0; background:var(--accent); color:#fff; font:inherit; font-weight:700; }
+.patch-sum { color:#3F5E4B; font-weight:600; }

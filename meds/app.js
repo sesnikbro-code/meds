@@ -33,11 +33,14 @@ const FORMS = {
   oxygen: { one: 'ליטר לדקה', many: 'ליטר לדקה', icon: 'ti-lungs' },
 };
 const formOf = (m) => FORMS[m.form] || FORMS.tablet;
-const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}`;
+// Fentanyl-type patches: strength per patch in mcg/hour, as printed on the packet (12/25/50/75/100)
+const patchText = (m) => (m.form === 'patch' && m.patches?.length
+  ? `${m.patches.join(' + ')} מק"ג/שעה${m.patches.length > 1 ? ` (סה"כ ${m.patches.reduce((a, b) => a + b, 0)})` : ''}` : '');
+const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}${patchText(m) && n === (m.dose || 1) ? ` · ${patchText(m)}` : ''}`;
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '7.4'; // also update ?v= in index.html
+const APP_VERSION = '7.5'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -862,6 +865,8 @@ function openMed(id = null) {
   form.end.value = m?.end || '';
   form.repeat.value = m?.repeat || 'daily';
   form.prn.checked = !!m?.prn;
+  patchSel = (m?.form === 'patch' && m.patches?.length) ? m.patches.slice() : [];
+  syncPatchForm();
   form.withMed.innerHTML = '<option value="">— לא קשור לתרופה אחרת —</option>' + activeMeds()
     .filter((x) => x.id !== m?.id && !x.prn).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
   form.withMed.value = m?.withMed && S.meds[m.withMed] ? m.withMed : '';
@@ -878,6 +883,26 @@ function syncPrnForm() {
   form.dose.closest('label').firstChild.textContent = form.prn.checked ? 'כמות רגילה ' : 'כמה בכל פעם ';
 }
 form.prn.addEventListener('change', syncPrnForm);
+// Patch strengths: tap 100, 50… to build what he gets (e.g. 100 + 50); the count becomes the dose
+let patchSel = [];
+function syncPatchForm() {
+  const isPatch = form.form.value === 'patch';
+  $('#patchBox').hidden = !isPatch;
+  const list = isPatch ? patchSel : [];
+  $('#patchTags').innerHTML = list.length
+    ? list.map((v, i) => `<button type="button" class="patch-tag" data-i="${i}">${v} <i class="ti ti-x"></i></button>`).join('') + `<span class="patch-sum">${list.length > 1 ? `סה"כ ${list.reduce((a, b) => a + b, 0)} מק"ג/שעה` : 'מק"ג/שעה'}</span>`
+    : '<span class="muted">לחץ על החוזק של כל מדבקה שמדביקים</span>';
+  if (list.length) form.dose.value = list.length;
+  form.dose.readOnly = list.length > 0;
+}
+form.form.addEventListener('change', syncPatchForm);
+$('#patchBox').addEventListener('click', (e) => {
+  const add = e.target.closest('[data-mcg]'), del = e.target.closest('.patch-tag');
+  if (add) patchSel.push(Number(add.dataset.mcg));
+  else if (del) patchSel.splice(Number(del.dataset.i), 1);
+  else return;
+  syncPatchForm();
+});
 function updateRepeatHint() {
   const r = form.repeat.value;
   $('#repeatHint').textContent = r === 'daily' ? '' : repeatText({ repeat: r, start: form.start.value || ymd(new Date()) }) + ' · נספר מתאריך ההתחלה';
@@ -923,6 +948,7 @@ form.addEventListener('submit', async (ev) => {
     start, end,
     repeat: form.repeat.value || 'daily',
     withMed: form.withMed.value || null,
+    patches: form.form.value === 'patch' && patchSel.length ? patchSel.slice() : null,
     active: true,
   };
   try { await store.saveMed(med); dlg.close(); toast(old ? 'התרופה עודכנה' : 'התרופה נוספה'); }
