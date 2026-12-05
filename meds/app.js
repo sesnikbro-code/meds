@@ -1,8 +1,8 @@
 import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
 import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
-import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText } from './doctors.js?v=4.6';
-import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=7.0';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=7.7';
+import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=7.7';
 import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=7.0';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=6.9';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=7.0';
@@ -40,7 +40,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '7.6'; // also update ?v= in index.html
+const APP_VERSION = '7.7'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -1074,6 +1074,7 @@ document.addEventListener('change', async (e) => {
 // Per phone: reminders can be switched off here only; the other phones keep theirs.
 const remindersOff = () => LS.get('remindersOff', false);
 function checkReminders() {
+  checkApptReminders();
   if (remindersOff() || !('Notification' in window) || Notification.permission !== 'granted') return;
   const now = new Date();
   const today = ymd(now);
@@ -1148,7 +1149,8 @@ initReport({ vitals: () => allVitals(), VTYPES, vText, deviceName: () => deviceN
     else { const l = LS.get('sends', []); l.push(entry); LS.set('sends', l.slice(-50)); setSends(l); }
   },
   get S() { return S; }, esc, amount, ymd, addDays, slotsFor, keyOf, isLate, repeatText, activeMeds, loadDoctors, DAYS, apptText, toast: (m) => toast(m) });
-initDoctors({ toast: (m) => toast(m), rerender: () => render() });
+initDoctors({ toast: (m) => toast(m), rerender: () => render(), deviceName: () => deviceName(), notify: (t, b, tag) => { if (!remindersOff()) notify(t, b, tag); },
+  familyNames: () => [...new Set([...Object.values(S.log).map((e) => e.by), ...allVitals().map((v) => v.by)].filter(Boolean))] });
 initDocs({ main, toast: (m) => toast(m), isActive: () => view === 'docs', rerender: () => { if (view === 'docs') render(); } });
 
 // ---------- startup ----------

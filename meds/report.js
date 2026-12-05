@@ -138,7 +138,7 @@ function build() {
     T.push('*רופאים ופגישות*');
     for (const d of docs) {
       const open = [...d.bring.filter((x) => !x.done).map((x) => `להביא: ${x.text}`), ...d.after.filter((x) => !x.done).map((x) => x.text)];
-      const appt = apptText(d, false).replace(/<[^>]+>/g, '');
+      const appt = apptText(d, false).replace(/<[^>]+>/g, '').replace('מלווה: אני', `מלווה: ${d.escort || ''}`);
       H.push(`<tr><td><b>${esc(d.name)}</b>${d.doctor ? `<br><span class="small">${esc(d.doctor)}</span>` : ''}</td><td>${esc(appt)}</td><td class="small">${open.length ? open.map(esc).join('<br>') : '—'}</td></tr>`);
       T.push(`- ${d.name}${d.doctor ? ` (${d.doctor})` : ''}: ${appt}${open.length ? ` · ${open.join(' · ')}` : ''}`);
     }

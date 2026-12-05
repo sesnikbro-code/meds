@@ -61,7 +61,43 @@ export function apptText(d, withCountdown = true) {
   const n = daysUntil(d.date);
   const when = n === 0 ? 'היום' : n === 1 ? 'מחר' : `יום ${DAYS[dt.getDay()]} ${dt.getDate()}.${dt.getMonth() + 1}`;
   const cd = !withCountdown ? '' : n < 0 ? ' · הפגישה עברה' : n > 1 ? ` · בעוד ${n} ימים` : '';
-  return `${when}${d.time ? ` ב-${d.time}` : ''}${d.place ? ` · ${esc(d.place)}` : ''}${cd}`;
+  return `${when}${d.time ? ` ב-${d.time}` : ''}${d.place ? ` · ${esc(d.place)}` : ''}${escortText(d)}${cd}`;
+}
+// Who takes him to the appointment
+const isMe = (d) => !!d.escort && !!ctx?.deviceName() && d.escort === ctx.deviceName();
+function escortText(d) {
+  if (!d.escort) return '';
+  return isMe(d) ? ' · <b class="escort-me">מלווה: אני</b>' : ` · <span class="escort">מלווה: ${esc(d.escort)}</span>`;
+}
+const mapLink = (d) => d.place ? `<a class="map-link" href="https://waze.com/ul?q=${encodeURIComponent(d.place)}&navigate=yes" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="ti ti-map-pin"></i> ניווט</a>` : '';
+
+// Reminders only on the escort's phone: the evening before (20:00) and two hours before
+export function checkApptReminders() {
+  if (!ctx?.notify) return;
+  const me = ctx.deviceName();
+  if (!me) return;
+  const sent = (() => { try { return JSON.parse(localStorage.getItem('apptNotified') || '{}'); } catch { return {}; } })();
+  const now = new Date();
+  for (const d of loadDoctors()) {
+    if (!d.date || d.escort !== me) continue;
+    const at = new Date(`${d.date}T${d.time || '08:00'}`);
+    const eve = new Date(`${d.date}T20:00`); eve.setDate(eve.getDate() - 1);
+    const before = new Date(at.getTime() - 2 * 3600e3);
+    const bring = d.bring.filter((x) => !x.done).map((x) => x.text);
+    const where = d.place ? ` · ${d.place}` : '';
+    const steps = [
+      { k: 'eve', from: eve, title: `תזכורת ליווי – מחר ${d.name}`, body: `מחר${d.time ? ` ב-${d.time}` : ''}${where}${bring.length ? `\nלהביא: ${bring.join(', ')}` : ''}` },
+      { k: 'soon', from: before, title: `בעוד שעתיים – ליווי אבא ל${d.name}`, body: `${d.time ? `ב-${d.time}` : ''}${where}${bring.length ? `\nלהביא: ${bring.join(', ')}` : ''}` },
+    ];
+    for (const st of steps) {
+      const key = `${d.id}_${d.date}_${d.time}_${st.k}`;
+      if (sent[key] || now < st.from || now > at) continue;
+      sent[key] = Date.now();
+      ctx.notify(st.title, st.body, `appt-${key}`);
+    }
+  }
+  for (const k of Object.keys(sent)) if (sent[k] < Date.now() - 30 * 864e5) delete sent[k];
+  localStorage.setItem('apptNotified', JSON.stringify(sent));
 }
 
 // Appointments today / tomorrow, for the Today screen.
@@ -70,7 +106,7 @@ export function upcomingBanner() {
     .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
   return soon.map((d) => {
     const missing = d.bring.filter((x) => !x.done).length;
-    return `<div class="sync appt-banner" data-act="drOpenView" data-dr="${esc(d.id)}"><i class="ti ti-calendar-event"></i>
+    return `<div class="sync appt-banner${isMe(d) ? ' mine' : ''}" data-act="drOpenView" data-dr="${esc(d.id)}"><i class="ti ti-calendar-event"></i>
       <span><b>${esc(d.name)}</b> ${apptText(d, false)}${missing ? ` · חסרים ${missing} דברים להכין` : ' · הכל מוכן'}</span></div>`;
   }).join('');
 }
@@ -100,7 +136,7 @@ export function renderDoctors() {
     html += `<details class="card dr-card ${n != null && n >= 0 && n <= 2 ? 'soon' : ''}" data-dr="${esc(d.id)}" ${open.has(d.id) ? 'open' : ''}>
       <summary><div class="med-ic"><i class="ti ti-stethoscope"></i></div>
         <div class="info"><div class="name">${esc(d.name)}${d.doctor ? ` · <span class="dr-name">${esc(d.doctor)}</span>` : ''}</div>
-          <div class="sub">${apptText(d)}</div>
+          <div class="sub">${apptText(d)} ${mapLink(d)}</div>
           <div class="dr-badges">${missing ? `<span class="pill warn">להכין: ${missing}</span>` : d.bring.length ? `<span class="pill">הכל מוכן ✓</span>` : ''}
             ${todo ? `<span class="pill warn">משימות אחרי הפגישה: ${todo}</span>` : ''}</div></div>
         <button type="button" class="icon-btn dr-del" data-act="drDel" data-dr="${esc(d.id)}" aria-label="מחק את ${esc(d.name)}"><i class="ti ti-trash"></i></button>
@@ -160,6 +196,9 @@ function openDialog(id) {
   f.drDate.value = d?.date || '';
   f.drTime.value = d?.time || '';
   f.drPlace.value = d?.place || '';
+  f.drEscort.value = d?.escort || '';
+  const names = new Set([...(ctx.familyNames?.() || []), ctx.deviceName()].filter(Boolean));
+  document.querySelector('#escortNames').innerHTML = [...names].map((n) => `<option value="${esc(n)}">`).join('');
   document.querySelector('#drNewMeeting').style.display = d && d.date ? '' : 'none';
   document.querySelector('#drDialog').showModal();
 }
@@ -169,6 +208,7 @@ export function initDoctors(c) {
   const dlg = document.querySelector('#drDialog');
   const f = document.querySelector('#drForm');
   document.querySelector('#drCancel').onclick = () => dlg.close();
+  document.querySelector('#escortMe').onclick = () => { f.drEscort.value = ctx.deviceName() || ''; };
   f.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const name = f.drName.value.trim();
@@ -180,7 +220,7 @@ export function initDoctors(c) {
       list.push(d);
       open.add(d.id);
     }
-    Object.assign(d, { name, doctor: f.drDoctor.value.trim(), date: f.drDate.value, time: f.drTime.value, place: f.drPlace.value.trim() });
+    Object.assign(d, { name, doctor: f.drDoctor.value.trim(), date: f.drDate.value, time: f.drTime.value, place: f.drPlace.value.trim(), escort: f.drEscort.value.trim() });
     save(list);
     dlg.close();
     ctx.toast(editingId ? 'נשמר' : 'הרופא נוסף');
