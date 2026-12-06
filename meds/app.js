@@ -40,7 +40,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '8.2'; // also update ?v= in index.html
+const APP_VERSION = '8.3'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -1101,6 +1101,30 @@ document.addEventListener('change', async (e) => {
   } else toast('התזכורות הופעלו בטלפון הזה');
   render();
 });
+// Renaming a family member: fixes every record they signed, and the name on their own phone.
+// Runs once per phone per rename; repeating it is harmless.
+const RENAMES = [{ from: 'איציק', to: 'אנה' }];
+async function applyRenames(store) {
+  for (const { from, to } of RENAMES) {
+    if (deviceName() === from) { LS.set('deviceName', to); render(); toast(`השם שלך עודכן ל${to}`); }
+    const flag = `renamed_${from}_${to}`;
+    if (LS.get(flag, false)) continue;
+    try {
+      const { F, db, family } = store;
+      const jobs = [['log', 'by'], ['notes', 'by'], ['vitals', 'by'], ['sends', 'by'], ['doctors', 'escort']];
+      for (const [col, field] of jobs) {
+        const snap = await F.getDocs(F.query(F.collection(family, col), F.where(field, '==', from)));
+        let batch = F.writeBatch(db), n = 0;
+        for (const d of snap.docs) {
+          batch.update(d.ref, { [field]: to });
+          if (++n % 400 === 0) { await batch.commit(); batch = F.writeBatch(db); }
+        }
+        if (n % 400) await batch.commit();
+      }
+      LS.set(flag, true);
+    } catch (e) { console.error('rename failed', e); }
+  }
+}
 // When someone else marks a dose as given, every other phone gets a heads-up
 let knownLog = null;
 const givenAlertsOff = () => LS.get('givenAlertsOff', false);
@@ -1257,6 +1281,7 @@ async function start() {
       connectDocsCloud(store);
       connectNotesCloud(store);
       connectVitalsCloud(store);
+      applyRenames(store);
       sendsCol = store.F.collection(store.family, 'sends');
       store.F.onSnapshot(sendsCol, (snap) => setSends(snap.docs.map((d) => d.data())), console.error);
     } catch (e) {
