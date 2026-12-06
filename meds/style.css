@@ -586,3 +586,4 @@ body.home-view main { padding-bottom: 24px; }
 
 .not-taken { color:var(--bad-dark,#B3261E); font-size:13px; font-weight:700; display:flex; align-items:center; gap:3px; margin-top:2px; }
 .check.todo { background:#fff; border:1.5px solid var(--accent); color:var(--accent-dark); font-weight:600; }
+.check.not { background:#D64545; border:1.5px solid #D64545; color:#fff; font-weight:600; }

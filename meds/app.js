@@ -40,7 +40,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '8.3'; // also update ?v= in index.html
+const APP_VERSION = '8.4'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -435,16 +435,15 @@ function renderToday() {
       const k = keyOf(date, med.id, time);
       const e = S.log[k];
       const at = e?.at ? new Date(e.at) : null;
-      const notTaken = !e && isLate(date, time) ? `<div class="not-taken"><i class="ti ti-x"></i> ${med.form === 'patch' ? 'לא הוחלפה' : 'לא לקח'}</div>` : '';
       const by = e ? `<div class="taken-by">נלקח${at ? ` ב-${pad(at.getHours())}:${pad(at.getMinutes())}` : ''}${e.by ? ` · סומן ב${esc(e.by)}` : ''}</div>` : '';
       html += `<div class="dose">
         <div class="med-ic tap" data-act="edit" data-med="${esc(med.id)}"><i class="ti ${formOf(med).icon}"></i></div>
         <div class="info"><div class="name tap" data-act="edit" data-med="${esc(med.id)}">${esc(med.name)} <i class="ti ti-pencil edit-hint"></i></div>
-          <div class="sub">${esc(amount(med, med.dose || 1))}${med.note ? ` · ${esc(med.note)}` : ''}</div>${by}${notTaken}
+          <div class="sub">${esc(amount(med, med.dose || 1))}${med.note ? ` · ${esc(med.note)}` : ''}</div>${by}
           ${med.instr ? `<details class="instr"><summary><i class="ti ti-file-text"></i> הוראות</summary>
             <div class="instr-text">${esc(med.instr)}</div>${med.instrBy ? `<div class="instr-by">נכתב ע"י ${esc(med.instrBy)}</div>` : ''}</details>` : ''}</div>
-        <button class="check ${e ? 'done' : 'todo'}" data-act="toggle" data-med="${esc(med.id)}" data-time="${time}"
-          aria-label="${e ? 'בטל סימון' : 'סמן שנלקח'}: ${esc(med.name)} ${time}"><i class="ti ti-check"></i> ${med.form === 'patch' ? (e ? 'הוחלפה' : 'החלפתי') : e ? 'נלקח' : 'לקחתי'}</button>
+        <button class="check ${e ? 'done' : 'not'}" data-act="toggle" data-med="${esc(med.id)}" data-time="${time}"
+          aria-label="${e ? 'בטל סימון' : 'סמן שנלקח'}: ${esc(med.name)} ${time}"><i class="ti ti-${e ? 'check' : 'x'}"></i> ${med.form === 'patch' ? (e ? 'הוחלפה' : 'לא הוחלפה') : e ? 'נלקח' : 'לא נלקח'}</button>
       </div>`;
     }
     html += `</div>`;
