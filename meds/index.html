@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F3F6F3">
   <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=8.4">
+  <link rel="manifest" href="manifest.json?v=8.5">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=8.4">
+  <link rel="stylesheet" href="style.css?v=8.5">
 </head>
 <body class="locked">
   <header class="top">
@@ -268,6 +268,24 @@
   </dialog>
 
   <input type="file" id="docFiles" accept="image/*" multiple hidden>
+  <dialog id="rxDialog">
+    <form id="rxForm" class="doc-form">
+      <h2 id="rxTitle">מרשם חדש</h2>
+      <label>שם התרופה<input name="rxName" list="rxNames" maxlength="60" placeholder="למשל אליקוויס 2.5" autocomplete="off"></label>
+      <datalist id="rxNames"></datalist>
+      <label>תאריך קבלת המרשם<input name="received" type="date"></label>
+      <label>בתוקף עד<input name="expiry" type="date"></label>
+      <div class="chips" id="rxSpans"></div>
+      <div class="field-label">להתריע לפני שהמרשם נגמר</div>
+      <input type="hidden" name="lead" value="14">
+      <div class="chips" id="rxLeads"></div>
+      <label>הערה<input name="note" maxlength="120" placeholder="לא חובה, למשל: לחדש אצל ד״ר כהן"></label>
+      <p class="form-error" id="rxError"></p>
+      <div class="dialog-actions"><button type="submit" class="primary">שמור</button><button type="button" id="rxCancel">ביטול</button>
+        <button type="button" class="ghost danger" id="rxDelete" data-act="rxDel" hidden><i class="ti ti-trash"></i> מחק</button></div>
+    </form>
+  </dialog>
+  <div id="rxBar" class="rx-bar" hidden role="status"></div>
   <dialog id="vitalsDialog">
     <form id="vitalsForm" class="doc-form">
       <h2>רישום מדידה</h2>
@@ -322,6 +340,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=8.4"></script>
+  <script type="module" src="app.js?v=8.5"></script>
 </body>
 </html>

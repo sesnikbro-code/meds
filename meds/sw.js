@@ -1,6 +1,6 @@
 // Service worker: lets the app open without internet and shows reminders.
-const CACHE = 'meds-v84'; // bump together with APP_VERSION in app.js
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'docs.js', 'doctors.js', 'report.js', 'stock.js', 'notes.js', 'config.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'meds-v85'; // bump together with APP_VERSION in app.js
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'docs.js', 'doctors.js', 'report.js', 'stock.js', 'notes.js', 'vitals.js', 'rx.js', 'config.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -5,6 +5,7 @@ import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCa
 import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=7.7';
 import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=7.0';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=6.9';
+import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried } from './rx.js?v=8.5';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=7.0';
 
 // ---------- helpers ----------
@@ -40,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '8.4'; // also update ?v= in index.html
+const APP_VERSION = '8.5'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -278,6 +279,7 @@ const ALERTS = [
   { key: 'givenAlertsOff', label: 'מישהו נתן תרופה', icon: 'ti-circle-check', desc: 'כשמישהו אחר מסמן שנתן' },
   { key: 'apptAlertsOff', label: 'פגישות וליווי', icon: 'ti-stethoscope', desc: 'למלווה: ערב לפני ושעתיים לפני' },
   { key: 'stockAlertsOff', label: 'מלאי נגמר', icon: 'ti-package', desc: 'כשתרופה עומדת להיגמר' },
+  { key: 'rxAlertsOff', label: 'מרשם נגמר', icon: 'ti-file-certificate', desc: 'לפני שמרשם מפסיק להיות בתוקף' },
 ];
 async function toggleAlert(key) {
   const off = !LS.get(key, false);
@@ -305,11 +307,12 @@ function renderHome() {
     { v: 'stock', icon: 'ti-package', label: 'מלאי', c: 't-amber', badge: low, sub: low ? `${low} חוסרים` : '' },
     { v: 'progress', icon: 'ti-chart-bar', label: 'התקדמות', c: 't-purple' },
     { v: 'docs', icon: 'ti-file-description', label: 'סיכומים', c: 't-gray' },
+    { v: 'rx', icon: 'ti-file-certificate', label: 'מרשמים', c: 't-rose', badge: rxDue().length, sub: rxDue().length ? `${rxDue().length} לחידוש` : '', tryMe: !rxTried() },
     { v: 'settings', icon: 'ti-settings', label: 'הגדרות', c: 't-slate' },
   ];
   main.innerHTML = `<div class="home-date">יום ${DAYS[now.getDay()]} · ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}${deviceName() ? ` · שלום ${esc(deviceName())}` : ''}</div>
     ${updateBanner()}${stockBanner()}
-    <div class="home-grid">${tiles.map((t) => `<button class="home-tile" data-act="go" data-view="${t.v}">
+    <div class="home-grid">${tiles.map((t) => `<button class="home-tile${t.tryMe ? ' has-try' : ''}" data-act="go" data-view="${t.v}">${t.tryMe ? '<span class="try-me">תנסה אותי! <i class="ti ti-hand-finger-down"></i></span>' : ''}
       <span class="home-ic ${t.c}"><i class="ti ${t.icon}"></i>${t.badge ? `<b class="home-badge">${t.badge > 9 ? '9+' : t.badge}</b>` : t.dot ? '<b class="home-badge dot"></b>' : ''}</span>
       <span class="home-label">${t.label}</span>${t.sub ? `<span class="home-sub">${esc(t.sub)}</span>` : ''}</button>`).join('')}</div>
     <div class="alerts-title"><i class="ti ti-bell"></i> התראות בטלפון הזה</div>
@@ -323,12 +326,13 @@ const main = $('#main');
 function render() {
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   document.body.classList.toggle('home-view', view === 'home');
-  $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' || view === 'notes' || view === 'home' || view === 'vitals' ? 'none' : '';
-  const titles = { home: 'ניהול תרופות אבא', vitals: 'מדדים', notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
+  renderRxBar(view);
+  $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' || view === 'notes' || view === 'home' || view === 'vitals' || view === 'rx' ? 'none' : '';
+  const titles = { rx: 'מרשמים', home: 'ניהול תרופות אבא', vitals: 'מדדים', notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
   $('#title').textContent = titles[view];
   $('#topActions').innerHTML = (view === 'home' ? '' : `<button class="icon-btn back-btn" data-act="back" aria-label="חזרה לדף הקודם"><i class="ti ti-arrow-right"></i><span>חזרה</span></button><button class="icon-btn" data-act="home" aria-label="מסך הבית"><i class="ti ti-home"></i></button>`)
     + (view === 'settings' ? '' : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`);
-  ({ home: renderHome, vitals: () => renderVitals(main), notes: () => renderNotes(main), today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
+  ({ rx: () => renderRx(main), home: renderHome, vitals: () => renderVitals(main), notes: () => renderNotes(main), today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
 }
 
 function syncBanner() {
@@ -709,6 +713,7 @@ document.addEventListener('click', async (ev) => {
   if (act === 'noteDel') { await notesAction(act, el); return; }
   if (act === 'goStock') { go('stock'); return; }
   if (act?.startsWith('v') && await vitalsAction(act, el)) return;
+  if (act?.startsWith('rx') && await rxAction(act, el)) return;
   if (act === 'alertToggle') { await toggleAlert(el.dataset.key); return; }
   if (act === 'fold') { toggleFold(el.dataset.key); return; }
   if (act === 'go') { go(el.dataset.view); return; }
@@ -1153,6 +1158,7 @@ function announceGiven() {
 const remindersOff = () => LS.get('remindersOff', false);
 function checkReminders() {
   checkApptReminders();
+  checkRxAlerts();
   if (remindersOff() || !('Notification' in window) || Notification.permission !== 'granted') return;
   const now = new Date();
   const today = ymd(now);
@@ -1218,6 +1224,9 @@ $('#lockForm').addEventListener('submit', async (ev) => {
 });
 
 let sendsCol = null;
+initRx({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), rerender: () => render(), go: (v) => go(v),
+  notify: (t, b, tag) => notify(t, b, tag), alertsOff: () => LS.get('rxAlertsOff', false),
+  medNames: () => Object.values(S.meds).map((m) => m.name) });
 initVitals({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'vitals' || view === 'home', rerender: () => render() });
 initNotes({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'notes', rerender: () => render() });
 initStock({ sharePdf, deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => LS.get('stockAlertsOff', false), ymd, addDays });
@@ -1280,6 +1289,7 @@ async function start() {
       connectDocsCloud(store);
       connectNotesCloud(store);
       connectVitalsCloud(store);
+      connectRxCloud(store);
       applyRenames(store);
       sendsCol = store.F.collection(store.family, 'sends');
       store.F.onSnapshot(sendsCol, (snap) => setSends(snap.docs.map((d) => d.data())), console.error);

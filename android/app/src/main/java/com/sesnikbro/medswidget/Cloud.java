@@ -88,6 +88,23 @@ public class Cloud {
         return null;
     }
 
+    /** All documents of a collection under the family, as plain JSON objects. */
+    static JSONArray list(Context c, String col) throws Exception {
+        String res = http("GET", BASE + "/" + col + "?pageSize=300", null, token(c), null);
+        JSONArray out = new JSONArray();
+        if (res == null) return out;
+        JSONArray docs = new JSONObject(res).optJSONArray("documents");
+        if (docs != null) for (int i = 0; i < docs.length(); i++) {
+            JSONObject f = docs.getJSONObject(i).optJSONObject("fields");
+            if (f == null) continue;
+            JSONObject m = new JSONObject();
+            java.util.Iterator<String> it = f.keys();
+            while (it.hasNext()) { String k = it.next(); Object v = value(f.optJSONObject(k)); if (v != null) m.put(k, v); }
+            out.put(m);
+        }
+        return out;
+    }
+
     /** Downloads the medication list and saves it on the phone (used even without internet). */
     static void syncMeds(Context c) throws Exception {
         String res = http("GET", BASE + "/meds?pageSize=300", null, token(c), null);

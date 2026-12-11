@@ -25,6 +25,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             try {
                 if (ACTION_SYNC.equals(intent.getAction())) {
                     try { announceGiven(c); } catch (Exception ignored) { }
+                    try { announceRx(c); } catch (Exception ignored) { }
                     MedsWidget.refresh(c);
                     Alarms.schedule(c);
                     return;
@@ -93,6 +94,46 @@ public class AlarmReceiver extends BroadcastReceiver {
             nm.notify(id++, new Notification.Builder(c, "meds-given")
                     .setSmallIcon(android.R.drawable.checkbox_on_background)
                     .setContentTitle("✓ אבא קיבל " + (n > 1 ? n + " תרופות" : "תרופה") + " · סומן ע\"י " + w.getKey())
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(openApp)
+                    .setAutoCancel(true)
+                    .build());
+        }
+    }
+
+    /** A prescription is about to run out and nobody pressed "בוצע": ring once a day (sound + notification). */
+    static void announceRx(Context c) throws Exception {
+        android.content.SharedPreferences p = Cloud.prefs(c);
+        if (!p.getBoolean("rxAlerts", true)) return;
+        org.json.JSONArray rx = Cloud.list(c, "rx");
+        java.util.Calendar today = java.util.Calendar.getInstance();
+        today.set(java.util.Calendar.HOUR_OF_DAY, 12); today.set(java.util.Calendar.MINUTE, 0); today.set(java.util.Calendar.SECOND, 0);
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel ch = new NotificationChannel("meds-rx", "מרשם שעומד להיגמר", NotificationManager.IMPORTANCE_HIGH);
+        ch.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());
+        ch.enableVibration(true);
+        nm.createNotificationChannel(ch);
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < rx.length(); i++) {
+            org.json.JSONObject r = rx.getJSONObject(i);
+            if (r.optBoolean("done", false) || r.optString("expiry").isEmpty()) continue;
+            java.util.Date exp = f.parse(r.optString("expiry"));
+            long left = Math.round((exp.getTime() + 12 * 3600e3 - today.getTimeInMillis()) / 864e5);
+            int lead = (int) r.optDouble("lead", 14);
+            if (left > lead) continue;
+            String id = r.optString("id");
+            if (now - p.getLong("rxNotified_" + id, 0) < 24 * 3600e3) continue;
+            p.edit().putLong("rxNotified_" + id, now).apply();
+            String when = left < 0 ? "פג לפני " + (-left) + " ימים" : left == 0 ? "פג היום" : left == 1 ? "נגמר מחר" : "נגמר בעוד " + left + " ימים";
+            String[] d = r.optString("expiry").split("-");
+            String text = when + " (בתוקף עד " + d[2] + "." + d[1] + "." + d[0] + "). כשמחדשים, לוחצים \"בוצע\" בעמוד המרשמים.";
+            PendingIntent openApp = PendingIntent.getActivity(c, 11, MedsWidget.openAppIntent(c), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            nm.notify(1100 + (id.hashCode() & 0xff), new Notification.Builder(c, "meds-rx")
+                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                    .setContentTitle("מרשם צריך חידוש: " + r.optString("name"))
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setContentIntent(openApp)

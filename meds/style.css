@@ -587,3 +587,38 @@ body.home-view main { padding-bottom: 24px; }
 .not-taken { color:var(--bad-dark,#B3261E); font-size:13px; font-weight:700; display:flex; align-items:center; gap:3px; margin-top:2px; }
 .check.todo { background:#fff; border:1.5px solid var(--accent); color:var(--accent-dark); font-weight:600; }
 .check.not { background:#D64545; border:1.5px solid #D64545; color:#fff; font-weight:600; }
+
+/* ---- prescriptions ---- */
+.t-rose { background:#F7DDE6; color:#B0406A; }
+.chips { display:flex; gap:6px; margin:2px 0 10px; }
+.chip { flex:1; padding:8px 4px; border-radius:999px; border:1.5px solid var(--line); background:#fff; font:inherit; font-size:13.5px; font-weight:600; color:var(--accent-dark); cursor:pointer; }
+.chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.rx-list { padding:0 !important; }
+.rx-row { display:flex; align-items:center; gap:10px; padding:11px 12px; border-bottom:1px solid var(--sep); }
+.rx-row:last-child { border-bottom:0; }
+.rx-row.due { background:#FFF4F2; }
+.rx-row.done { opacity:.75; }
+.rx-main { flex:1; cursor:pointer; }
+.rx-name { font-weight:700; font-size:15.5px; }
+.rx-warn { color:#B3261E; font-weight:700; font-size:13.5px; margin-top:2px; }
+.rx-left { color:#4E8B6E; font-size:13px; margin-top:2px; }
+.rx-ok { color:#2F7A55; font-size:13px; font-weight:600; margin-top:2px; }
+.ghost.danger { color:#B3261E; }
+/* the floating bar: thin, like Android's gesture/nav bar, above the bottom bar */
+.rx-bar { position:fixed; left:12px; right:12px; bottom:calc(var(--nav-h, 56px) + 10px + env(safe-area-inset-bottom)); z-index:60;
+  height:38px; border-radius:19px; display:flex; align-items:center; gap:8px; padding:0 14px; background:#B3261E; color:#fff;
+  font-size:13.5px; box-shadow:0 4px 14px rgba(0,0,0,.22); touch-action:pan-y; user-select:none; cursor:pointer; }
+.rx-bar[hidden] { display:none; }
+body.home-view .rx-bar { bottom:calc(14px + env(safe-area-inset-bottom)); }
+.rx-bar i { font-size:18px; } .rxb-text { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rxb-more { background:#fff3; border-radius:8px; padding:0 6px; font-weight:700; } .rxb-hint { opacity:.7; }
+/* "try me" bubble on the home screen, first visit only */
+.home-tile.has-try { position:relative; z-index:5; }
+.try-me { position:absolute; bottom:calc(100% - 6px); left:50%; transform:translateX(-50%); white-space:nowrap; z-index:6;
+  background:#FF3D7F; color:#fff; font-weight:800; font-size:18px; padding:10px 16px; border-radius:16px;
+  box-shadow:0 6px 18px rgba(255,61,127,.45); animation:tryBounce 1s ease-in-out infinite; display:flex; align-items:center; gap:4px; }
+.try-me::after { content:''; position:absolute; top:100%; left:50%; transform:translateX(-50%); border:9px solid transparent; border-top-color:#FF3D7F; }
+@keyframes tryBounce { 0%,100% { transform:translate(-50%,0); } 50% { transform:translate(-50%,-6px); } }
+
+body.rxbar-on #fab { transform:translateY(-48px); }
+#rxCancel, #vCancel { background:none; border:0; color:var(--accent-dark); font:inherit; font-weight:600; padding:8px 12px; }

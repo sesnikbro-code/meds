@@ -62,6 +62,14 @@ public class MainActivity extends Activity {
         given.setOnCheckedChangeListener((v, checked) -> Cloud.prefs(this).edit().putBoolean("givenAlerts", checked).apply());
         root.addView(given);
 
+        Switch rxSw = new Switch(this);
+        rxSw.setText("צלצול כשמרשם עומד להיגמר");
+        rxSw.setTextSize(18);
+        rxSw.setChecked(Cloud.prefs(this).getBoolean("rxAlerts", true));
+        rxSw.setPadding(0, 8, 0, 16);
+        rxSw.setOnCheckedChangeListener((v, checked) -> Cloud.prefs(this).edit().putBoolean("rxAlerts", checked).apply());
+        root.addView(rxSw);
+
         root.addView(text("השם שיופיע ליד סימון \"לקחתי\" מהצלצול:", 16, "#333333"));
         EditText name = new EditText(this);
         name.setText(Cloud.prefs(this).getString("name", ""));
