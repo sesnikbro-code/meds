@@ -26,6 +26,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                 if (ACTION_SYNC.equals(intent.getAction())) {
                     try { announceGiven(c); } catch (Exception ignored) { }
                     try { announceRx(c); } catch (Exception ignored) { }
+                    try { announceStock(c); } catch (Exception ignored) { }
                     MedsWidget.refresh(c);
                     Alarms.schedule(c);
                     return;
@@ -140,6 +141,69 @@ public class AlarmReceiver extends BroadcastReceiver {
                     .setAutoCancel(true)
                     .build());
         }
+    }
+
+    /** Stock is low: once a day, say until when it lasts and whether a prescription is valid after that day. */
+    static void announceStock(Context c) throws Exception {
+        android.content.SharedPreferences p = Cloud.prefs(c);
+        if (!p.getBoolean("rxAlerts", true)) return;
+        try { Cloud.syncMeds(c); } catch (Exception ignored) { }
+        org.json.JSONArray meds = Cloud.cachedMeds(c);
+        org.json.JSONArray rx = Cloud.list(c, "rx");
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        String today = String.format(java.util.Locale.US, "%04d-%02d-%02d", cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH));
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel ch = new NotificationChannel("meds-stock", "מלאי נגמר ומרשם", NotificationManager.IMPORTANCE_HIGH);
+        ch.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());
+        ch.enableVibration(true);
+        nm.createNotificationChannel(ch);
+        for (int i = 0; i < meds.length(); i++) {
+            org.json.JSONObject m = meds.optJSONObject(i);
+            if (m == null || !m.optBoolean("active", true) || "oxygen".equals(m.optString("form")) || !m.has("stock") || m.isNull("stock")) continue;
+            double stock = m.optDouble("stock", -1);
+            if (stock < 0 || stock > m.optDouble("alertQty", 10)) continue;
+            String id = m.optString("id"), name = m.optString("name");
+            if (today.equals(p.getString("stockNotified_" + id, ""))) continue;
+            // days left = stock / use per day (not for "as needed")
+            org.json.JSONArray times = m.optJSONArray("times");
+            String rep = m.optString("repeat", "daily");
+            double f = rep.equals("d2") ? 0.5 : rep.equals("d3") ? 1 / 3.0 : rep.equals("weekly") ? 1 / 7.0 : rep.equals("monthly") ? 1 / 30.0 : rep.equals("yearly") ? 1 / 365.0 : 1;
+            double perDay = m.optBoolean("prn", false) ? 0 : m.optDouble("dose", 1) * (times == null ? 0 : times.length()) * f;
+            java.util.Calendar out = java.util.Calendar.getInstance();
+            if (perDay > 0) out.add(java.util.Calendar.DAY_OF_MONTH, (int) Math.floor(stock / perDay));
+            String outYmd = String.format(java.util.Locale.US, "%04d-%02d-%02d", out.get(java.util.Calendar.YEAR), out.get(java.util.Calendar.MONTH) + 1, out.get(java.util.Calendar.DAY_OF_MONTH));
+            String outDm = out.get(java.util.Calendar.DAY_OF_MONTH) + "." + (out.get(java.util.Calendar.MONTH) + 1);
+            // latest prescription expiry for this medication (same name, or same first word)
+            String until = null;
+            for (int j = 0; j < rx.length(); j++) {
+                org.json.JSONObject r = rx.optJSONObject(j);
+                if (r == null || r.optString("expiry").isEmpty() || !sameMed(r.optString("name"), name)) continue;
+                if (until == null || r.optString("expiry").compareTo(until) > 0) until = r.optString("expiry");
+            }
+            boolean ok = until != null && until.compareTo(outYmd) > 0;
+            String untilDm = until == null ? "" : Integer.parseInt(until.substring(8)) + "." + Integer.parseInt(until.substring(5, 7));
+            String head = stock <= 0 ? "נגמר!" : "נשארו " + fmt(stock) + ", מספיק עד " + outDm + ".";
+            String tail = ok ? "יש מרשם בתוקף עד " + untilDm + ", אפשר לקנות."
+                    : (until != null ? "המרשם בתוקף רק עד " + untilDm + ". " : "") + "אין מרשם בתוקף לאחרי " + outDm + ". צריך לבקש מרשם חדש מהרופא.";
+            String text = head + " " + tail;
+            p.edit().putString("stockNotified_" + id, today).apply();
+            PendingIntent openApp = PendingIntent.getActivity(c, 12, MedsWidget.openAppIntent(c), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            nm.notify(1400 + (id.hashCode() & 0xff), new Notification.Builder(c, "meds-stock")
+                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                    .setContentTitle(ok ? "מלאי נמוך: " + name : "⚠️ " + name + ": אין מרשם בתוקף")
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(openApp)
+                    .setAutoCancel(true)
+                    .build());
+        }
+    }
+    static String fmt(double v) { return v == Math.floor(v) ? String.valueOf((long) v) : String.valueOf(v); }
+    static boolean sameMed(String a, String b) {
+        String x = a.trim().toLowerCase().replaceAll("\\s+", " "), y = b.trim().toLowerCase().replaceAll("\\s+", " ");
+        if (x.isEmpty() || y.isEmpty()) return false;
+        return x.equals(y) || x.startsWith(y) || y.startsWith(x) || x.split(" ")[0].equals(y.split(" ")[0]);
     }
 
     static void ring(Context c, String date, String time, List<Dose> pending, boolean test) { ring(c, date, time, pending, test, System.currentTimeMillis()); }

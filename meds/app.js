@@ -5,8 +5,8 @@ import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCa
 import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=7.7';
 import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=7.0';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=6.9';
-import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried } from './rx.js?v=8.6';
-import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=7.0';
+import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=8.7';
+import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=8.7';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '8.6'; // also update ?v= in index.html
+const APP_VERSION = '8.7'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -1229,7 +1229,7 @@ initRx({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), rerender: 
   medNames: () => Object.values(S.meds).map((m) => m.name) });
 initVitals({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'vitals' || view === 'home', rerender: () => render() });
 initNotes({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'notes', rerender: () => render() });
-initStock({ sharePdf, deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => LS.get('stockAlertsOff', false), ymd, addDays });
+initStock({ rxCover: (n, d) => rxCover(n, d), sharePdf, deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => LS.get('stockAlertsOff', false), ymd, addDays });
 initReport({ vitals: () => allVitals(), VTYPES, vText, deviceName: () => deviceName(),
   logSend(entry) {
     if (sendsCol) store.F.addDoc(sendsCol, entry).catch(console.error);

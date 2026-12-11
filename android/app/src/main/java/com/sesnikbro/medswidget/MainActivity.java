@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
         root.addView(given);
 
         Switch rxSw = new Switch(this);
-        rxSw.setText("צלצול כשמרשם עומד להיגמר");
+        rxSw.setText("צלצול כשמרשם או מלאי עומדים להיגמר");
         rxSw.setTextSize(18);
         rxSw.setChecked(Cloud.prefs(this).getBoolean("rxAlerts", true));
         rxSw.setPadding(0, 8, 0, 16);

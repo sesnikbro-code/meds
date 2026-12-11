@@ -626,3 +626,6 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .rx-del { flex:none; height:34px; min-width:34px; border-radius:17px; border:1px solid #E8C4C1; background:#fff; color:#B3261E; font:inherit; font-size:13px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:4px; padding:0 8px; cursor:pointer; }
 .rx-del i { font-size:17px; }
 .rx-del.armed { background:#D64545; border-color:#D64545; color:#fff; white-space:nowrap; }
+
+.stock-rx { font-size:13px; font-weight:700; margin-top:3px; }
+.stock-rx.ok { color:#2F7A55; } .stock-rx.no { color:#B3261E; }

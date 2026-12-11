@@ -1,7 +1,7 @@
 // Stock: how much of each medication is at home. Goes down by itself with every "לקחתי" / "נתתי"
 // (in the medication's own units), shared with the whole family, and warns before it runs out.
 
-let ctx = null; // { S, store, esc, amount, formOf, activeMeds, toast, notify, remindersOff, ymd, addDays, render }
+let ctx = null; // { rxCover, S, store, esc, amount, formOf, activeMeds, toast, notify, remindersOff, ymd, addDays, render }
 let editing = null;
 const $ = (s) => document.querySelector(s);
 const DEFAULT_ALERT_QTY = 10; // warn when this many units (or fewer) are left
@@ -30,11 +30,28 @@ export function isLow(m) {
 }
 export function lowMeds() { return ctx.activeMeds().filter(isLow); }
 
+// The day the stock runs out (today + days left), and whether a prescription is valid after that day.
+const dm = (d) => `${d.getDate()}.${d.getMonth() + 1}`;
+function runOut(m) {
+  const left = daysLeft(m);
+  return left == null ? null : ctx.addDays(new Date(), Math.max(0, left));
+}
+function rxStatus(m) {
+  const out = runOut(m) || new Date();
+  const c = ctx.rxCover ? ctx.rxCover(m.name, ctx.ymd(out)) : { ok: false, until: null };
+  return { ...c, out: dm(out) };
+}
+function rxText(m) {
+  const r = rxStatus(m);
+  if (r.ok) return `✅ יש מרשם בתוקף עד ${r.until}`;
+  return r.until ? `❌ המרשם בתוקף רק עד ${r.until}, אין מרשם לאחרי ${r.out}` : `❌ אין מרשם בתוקף לאחרי ${r.out}`;
+}
+
 // Banner for the Today screen
 export function stockBanner() {
   const low = lowMeds();
   if (!low.length) return '';
-  const txt = low.map((m) => `${ctx.esc(m.name)} (${m.stock <= 0 ? 'נגמר' : `נשארו ${ctx.esc(ctx.amount(m, m.stock))}`})`).join(' · ');
+  const txt = low.map((m) => `${ctx.esc(m.name)} (${m.stock <= 0 ? 'נגמר' : `נשארו ${ctx.esc(ctx.amount(m, m.stock))}`}${rxStatus(m).ok ? '' : ', <b>אין מרשם</b>'})`).join(' · ');
   return `<div class="sync stock-alert" data-act="goStock"><i class="ti ti-package-off"></i> <span><b>מלאי נמוך:</b> ${txt}</span></div>`;
 }
 
@@ -47,9 +64,12 @@ export function checkLowStock() {
   for (const m of lowMeds()) {
     if (sent[m.id] === today) continue;
     sent[m.id] = today;
-    const left = daysLeft(m);
-    ctx.notify(`מלאי נמוך: ${m.name}`, m.stock <= 0 ? 'נגמר! צריך לקנות או להביא מהקופה.'
-      : `נשארו ${ctx.amount(m, m.stock)}${left != null ? `, מספיק לעוד כ-${left} ימים` : ''}. הגיע הזמן לחדש.`, `stock-${m.id}`);
+    const out = runOut(m), r = rxStatus(m);
+    const title = r.ok ? `מלאי נמוך: ${m.name}` : `⚠️ ${m.name}: אין מרשם בתוקף`;
+    const head = m.stock <= 0 ? 'נגמר!' : `נשארו ${ctx.amount(m, m.stock)}${out ? `, מספיק עד ${dm(out)}` : ''}.`;
+    const tail = r.ok ? `יש מרשם בתוקף עד ${r.until}, אפשר לקנות.`
+      : `${r.until ? `המרשם בתוקף רק עד ${r.until}. ` : ''}אין מרשם בתוקף לאחרי ${r.out}. צריך לבקש מרשם חדש מהרופא.`;
+    ctx.notify(title, `${head} ${tail}`, `stock-${m.id}`);
   }
   localStorage.setItem('stockNotified', JSON.stringify(sent));
 }
@@ -78,6 +98,7 @@ export function renderStock(main) {
         <div class="med-ic"><i class="ti ${formOf(m).icon}"></i></div>
         <div class="info"><div class="name">${esc(m.name)}</div>
           <div class="stock-left"><b>${m.stock <= 0 ? 'נגמר' : `נשארו ${esc(amount(m, m.stock))}`}</b>${left != null && m.stock > 0 ? ` · מספיק לעוד כ-${left} ימים (עד ${until.getDate()}.${until.getMonth() + 1})` : m.prn ? ' · לפי הצורך' : ''}</div>
+          ${low ? `<div class="stock-rx ${rxStatus(m).ok ? 'ok' : 'no'}">${esc(rxText(m))}</div>` : ''}
         </div>
         <button class="icon-btn" data-act="stockEdit" data-med="${esc(m.id)}" aria-label="עדכון מלאי"><i class="ti ti-pencil"></i></button>
       </div>
@@ -129,7 +150,7 @@ function stockText() {
     return `- ${m.name}: ${m.stock <= 0 ? 'נגמר' : `נשארו ${amount(m, m.stock)}`}${left != null && m.stock > 0 ? ` (לעוד כ-${left} ימים)` : ''}${m.boxSize ? ` · בקופסה ${amount(m, m.boxSize)}` : ''}`;
   };
   const T = [];
-  if (low.length) T.push(`*⚠️ חוסרים – צריך לקנות (${low.length}):*`, ...low.map(line), '');
+  if (low.length) T.push(`*⚠️ חוסרים – צריך לקנות (${low.length}):*`, ...low.map((m) => `${line(m)}\n  ${rxText(m)}`), '');
   else T.push('*✅ אין חוסרים*', '');
   T.push(`*מלאי תרופות – אבא*`, `נכון ל-${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())} · נשלח ע"י ${ctx.deviceName() || 'לא ידוע'}`, '');
   if (ok.length) T.push('*יש מספיק:*', ...ok.map(line), '');

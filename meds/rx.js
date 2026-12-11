@@ -267,4 +267,18 @@ export function checkRxAlerts() {
   }
   lsSet('rxNotified', sent);
 }
+// Is there a prescription for this medication that is still valid after `afterYmd` (the day the stock runs out)?
+// Returns { ok, until } — until = the latest expiry found for this medication (or null if none was ever written).
+const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const firstWord = (s) => norm(s).split(' ')[0];
+function sameMed(a, b) {
+  const x = norm(a), y = norm(b);
+  return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x) || firstWord(x) === firstWord(y));
+}
+export function rxCover(medName, afterYmd) {
+  const mine = list.filter((r) => r.expiry && sameMed(r.name, medName));
+  if (!mine.length) return { ok: false, until: null };
+  const until = mine.map((r) => r.expiry).sort().pop();
+  return { ok: until > afterYmd, until: dmy(until) };
+}
 export const rxTried = () => ls('rxTried', false);
