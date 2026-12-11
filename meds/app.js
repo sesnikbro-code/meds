@@ -5,7 +5,7 @@ import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCa
 import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=7.7';
 import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=7.0';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=6.9';
-import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried } from './rx.js?v=8.5';
+import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried } from './rx.js?v=8.6';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=7.0';
 
 // ---------- helpers ----------
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '8.5'; // also update ?v= in index.html
+const APP_VERSION = '8.6'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------

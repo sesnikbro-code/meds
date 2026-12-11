@@ -114,6 +114,7 @@ export function renderRx(main) {
       </div>
       ${r.done ? `<button class="check" data-act="rxRenew" data-id="${esc(r.id)}"><i class="ti ti-plus"></i> מרשם חדש</button>`
         : `<button class="check ${due ? 'not' : 'todo'}" data-act="rxDone" data-id="${esc(r.id)}"><i class="ti ti-check"></i> בוצע</button>`}
+      <button class="rx-del" data-act="rxDelRow" data-id="${esc(r.id)}" aria-label="מחק מרשם"><i class="ti ti-trash"></i></button>
     </div>`;
   }
 }
@@ -179,6 +180,21 @@ export async function rxAction(act, el) {
     if (!r) return true;
     await put({ ...r, done: true, doneAt: Date.now(), doneBy: ctx.deviceName() || '' });
     ctx.toast('סומן שהמרשם חודש. אפשר לרשום את המרשם החדש');
+    ctx.rerender();
+    return true;
+  }
+  // Delete from the list: first tap arms the button, a second tap within 3 seconds deletes
+  if (act === 'rxDelRow') {
+    if (!el.classList.contains('armed')) {
+      document.querySelectorAll('.rx-del.armed').forEach((b) => { b.classList.remove('armed'); b.innerHTML = '<i class="ti ti-trash"></i>'; });
+      el.classList.add('armed'); el.innerHTML = '<i class="ti ti-trash"></i> לחץ שוב למחיקה';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.classList.remove('armed'); el.innerHTML = '<i class="ti ti-trash"></i>'; }, 3000);
+      return true;
+    }
+    clearTimeout(el._t);
+    await remove(id);
+    ctx.toast('המרשם נמחק');
     ctx.rerender();
     return true;
   }
