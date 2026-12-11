@@ -93,7 +93,7 @@ export function renderVitals(main) {
       <i class="ti ${t.icon}"></i><div class="vt-val">${e ? esc(valueText(e, t)) : '–'}</div>
       <small>${SHORT[t.key] || t.label}${e ? ` · ${dm(e.at)}` : ''}</small></button>`;
   }).join('') + `</div>
-    <button class="primary full-list" data-act="vAdd"><i class="ti ti-plus"></i> רישום מדידה</button>`;
+    <button class="primary full-list" data-act="vAdd" data-new="vAdd-8.8"><i class="ti ti-plus"></i> רישום מדידה</button>`;
   if (!items.length) html += `<div class="card dr-empty">עוד אין מדידות. לוחצים "רישום מדידה", והתאריך והשעה נכנסים לבד.</div>`;
   let day = null;
   for (const e of items.slice(0, 200)) {

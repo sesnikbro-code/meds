@@ -4,8 +4,8 @@ import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=7.9';
 import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=7.7';
 import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=7.0';
-import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=8.8';
-import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=8.7';
+import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=8.9';
+import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=8.9';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=8.7';
 
 // ---------- helpers ----------
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '8.8'; // also update ?v= in index.html
+const APP_VERSION = '8.9'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -302,17 +302,17 @@ function renderHome() {
   const tiles = [
     { v: 'today', icon: 'ti-list-check', label: 'היום', c: 't-green', badge: pending, sub: pending ? `${pending} לא נלקחו` : 'הכל בסדר' },
     { v: 'notes', icon: 'ti-message-circle', label: 'הודעות', c: 't-teal', dot: unread > 0 },
-    { v: 'vitals', icon: 'ti-heart-rate-monitor', label: 'מדדים', c: 't-coral', sub: latestBp() },
+    { v: 'vitals', isNew: 'vitals-8.8', icon: 'ti-heart-rate-monitor', label: 'מדדים', c: 't-coral', sub: latestBp() },
     { v: 'meds', icon: 'ti-stethoscope', label: 'טיפול', c: 't-blue', sub: docsNext ? `פגישה ${docsNext.date === today ? 'היום' : docsNext.date.split('-').reverse().slice(0, 2).join('.')}` : '' },
     { v: 'stock', icon: 'ti-package', label: 'מלאי', c: 't-amber', badge: low, sub: low ? `${low} חוסרים` : '' },
     { v: 'progress', icon: 'ti-chart-bar', label: 'התקדמות', c: 't-purple' },
     { v: 'docs', icon: 'ti-file-description', label: 'סיכומים', c: 't-gray' },
-    { v: 'rx', icon: 'ti-file-certificate', label: 'מרשמים', c: 't-rose', badge: rxDue().length, sub: rxDue().length ? `${rxDue().length} לחידוש` : '', tryMe: !rxTried() },
+    { v: 'rx', icon: 'ti-file-certificate', label: 'מרשמים', c: 't-rose', badge: rxDue().length, sub: rxDue().length ? `${rxDue().length} לחידוש` : '', isNew: 'rx-8.5' },
     { v: 'settings', icon: 'ti-settings', label: 'הגדרות', c: 't-slate' },
   ];
   main.innerHTML = `<div class="home-date">יום ${DAYS[now.getDay()]} · ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}${deviceName() ? ` · שלום ${esc(deviceName())}` : ''}</div>
     ${updateBanner()}${stockBanner()}
-    <div class="home-grid">${tiles.map((t) => `<button class="home-tile${t.tryMe ? ' has-try' : ''}" data-act="go" data-view="${t.v}">${t.tryMe ? '<span class="try-me">תנסה אותי! <i class="ti ti-hand-finger-down"></i></span>' : ''}
+    <div class="home-grid">${tiles.map((t) => `<button class="home-tile" data-act="go" data-view="${t.v}"${t.isNew ? ` data-new="${t.isNew}"` : ''}>
       <span class="home-ic ${t.c}"><i class="ti ${t.icon}"></i>${t.badge ? `<b class="home-badge">${t.badge > 9 ? '9+' : t.badge}</b>` : t.dot ? '<b class="home-badge dot"></b>' : ''}</span>
       <span class="home-label">${t.label}</span>${t.sub ? `<span class="home-sub">${esc(t.sub)}</span>` : ''}</button>`).join('')}</div>
     <div class="alerts-title"><i class="ti ti-bell"></i> התראות בטלפון הזה</div>
@@ -323,6 +323,26 @@ function renderHome() {
 // ---------- rendering ----------
 const main = $('#main');
 
+// "Try me" bubbles: anything new carries data-new="<key>"; it gets a bright bubble on this phone
+// until it is tapped once, then it is gone for good. New features get a key; inner buttons too.
+const newSeen = () => new Set(LS.get('newSeen', []));
+function markNew() {
+  if (rxTried()) { const s0 = newSeen(); if (!s0.has('rx-8.5')) { s0.add('rx-8.5'); LS.set('newSeen', [...s0]); } }
+  const seen = newSeen();
+  document.querySelectorAll('[data-new]').forEach((el) => {
+    const on = !seen.has(el.dataset.new);
+    el.classList.toggle('has-try', on);
+    const b = el.querySelector(':scope > .try-me');
+    if (on && !b) el.insertAdjacentHTML('afterbegin', `<span class="try-me${el.classList.contains('home-tile') ? '' : ' small'}">תנסה אותי! <i class="ti ti-hand-finger-down"></i></span>`);
+    if (!on && b) b.remove();
+  });
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-new]');
+  if (!el) return;
+  const s0 = newSeen(); s0.add(el.dataset.new); LS.set('newSeen', [...s0]);
+  el.classList.remove('has-try'); el.querySelector(':scope > .try-me')?.remove();
+}, true);
 function render() {
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   document.body.classList.toggle('home-view', view === 'home');
@@ -332,6 +352,7 @@ function render() {
   $('#title').textContent = titles[view];
   $('#topActions').innerHTML = (view === 'home' ? '' : `<button class="icon-btn back-btn" data-act="back" aria-label="חזרה לדף הקודם"><i class="ti ti-arrow-right"></i><span>חזרה</span></button><button class="icon-btn" data-act="home" aria-label="מסך הבית"><i class="ti ti-home"></i></button>`)
     + (view === 'settings' ? '' : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`);
+  queueMicrotask(markNew);
   ({ rx: () => renderRx(main), home: renderHome, vitals: () => renderVitals(main), notes: () => renderNotes(main), today: renderToday, progress: renderProgress, meds: renderMeds, stock: () => renderStock(main), docs: renderDocs, settings: renderSettings })[view]();
 }
 

@@ -645,3 +645,14 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .vt-vals .warn { color:#C0392B; font-weight:700; } .vt-vals .warn i { color:#C0392B; }
 .vt-note { font-size:12.5px; color:#6b8174; }
 .vt-del { flex:none; border:0; background:none; color:#a9b5ad; font-size:16px; padding:4px; cursor:pointer; }
+
+/* "try me" on inner buttons */
+.has-try { position:relative; z-index:5; overflow:visible !important; }
+.try-me.small { font-size:14px; padding:6px 11px; border-radius:12px; left:auto; right:14px; transform:none; bottom:calc(100% + 4px); animation:tryBounceS 1s ease-in-out infinite; }
+.try-me.small::after { left:auto; right:22px; transform:none; border-width:7px; }
+@keyframes tryBounceS { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-5px); } }
+.full-list.has-try { margin-top:40px; }
+.home-grid .home-tile:nth-child(3n) .try-me { left:-4px; animation:tryBounceS 1s ease-in-out infinite; }
+.home-grid .home-tile:nth-child(3n) .try-me::after { left:46px; }
+.home-grid .home-tile:nth-child(3n+1) .try-me { left:auto; right:-4px; animation:tryBounceS 1s ease-in-out infinite; }
+.home-grid .home-tile:nth-child(3n+1) .try-me::after { left:auto; right:46px; transform:none; }

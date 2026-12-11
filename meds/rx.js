@@ -94,7 +94,7 @@ export function renderRx(main) {
   const { esc } = ctx;
   lsSet('rxTried', true); // the "try me" bubble is gone for good on this phone
   const items = list.slice().sort((a, b) => (a.done - b.done) || (a.expiry || '').localeCompare(b.expiry || ''));
-  let html = `<button class="primary full-list" data-act="rxAdd"><i class="ti ti-plus"></i> מרשם חדש</button>`;
+  let html = `<button class="primary full-list" data-act="rxAdd" data-new="rxAdd-8.5"><i class="ti ti-plus"></i> מרשם חדש</button>`;
   if (!items.length) html += `<div class="card dr-empty">עוד אין מרשמים. לוחצים "מרשם חדש", רושמים את שם התרופה, מתי התקבל ועד מתי הוא בתוקף.</div>`;
   const active = items.filter((r) => !r.done), done = items.filter((r) => r.done);
   if (active.length) html += `<div class="sec-label"><i class="ti ti-file-certificate"></i> בתוקף</div><div class="card rx-list">` + active.map(card).join('') + `</div>`;
