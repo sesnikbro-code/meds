@@ -629,3 +629,19 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 
 .stock-rx { font-size:13px; font-weight:700; margin-top:3px; }
 .stock-rx.ok { color:#2F7A55; } .stock-rx.no { color:#B3261E; }
+/* ---- vitals: latest on top + short list by day ---- */
+.vt-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-bottom:10px; }
+.vt-tile { background:#fff; border:1px solid var(--line); border-radius:13px; padding:9px 4px; text-align:center; font:inherit; color:inherit; cursor:pointer; }
+.vt-tile i { font-size:19px; color:var(--accent); }
+.vt-val { font-size:21px; font-weight:800; margin:1px 0; }
+.vt-tile small { display:block; font-size:11px; color:#7b8c81; }
+.vt-tile.warn { border-color:#F0B9B9; background:#FFF5F4; } .vt-tile.warn .vt-val, .vt-tile.warn i { color:#C0392B; }
+.vt-day { font-size:13px; font-weight:700; color:var(--accent); margin:14px 2px 6px; }
+.vt-row { display:flex; align-items:center; gap:10px; background:#fff; border:1px solid var(--line); border-radius:13px; padding:8px 10px; margin-bottom:6px; }
+.vt-when { width:46px; flex:none; text-align:center; font-size:11.5px; color:#6b8174; line-height:1.25; }
+.vt-when b { display:block; font-size:14px; color:var(--text,#1f2d25); }
+.vt-vals { flex:1; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:15px; align-items:center; }
+.vt-vals i { color:var(--accent); font-size:15px; vertical-align:-2px; }
+.vt-vals .warn { color:#C0392B; font-weight:700; } .vt-vals .warn i { color:#C0392B; }
+.vt-note { font-size:12.5px; color:#6b8174; }
+.vt-del { flex:none; border:0; background:none; color:#a9b5ad; font-size:16px; padding:4px; cursor:pointer; }

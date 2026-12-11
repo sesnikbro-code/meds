@@ -18,7 +18,8 @@ export const TYPES = [
 ];
 export function valueText(e, t) {
   const v = e[t.key];
-  if (v == null || v === '') return '';
+  if (v == null || v === '' || v === 0) return ''; // 0 = not measured
+  if (t.key === 'bp' && (!v.sys || !v.dia)) return '';
   return t.fmt ? t.fmt(v) : `${v}${t.unit === '%' || t.unit === '°' ? t.unit : ''}`;
 }
 
@@ -56,25 +57,52 @@ export function latestBp() {
   return e ? `לחץ דם ${e.bp.sys}/${e.bp.dia}` : '';
 }
 
+// Out of range: shown in red
+export function isWarn(t, e) {
+  const v = e[t.key];
+  if (!valueText(e, t)) return false;
+  switch (t.key) {
+    case 'bp': return v.sys >= 140 || v.dia >= 90 || v.sys < 90 || v.dia < 60;
+    case 'pulse': return v > 100 || v < 50;
+    case 'sat': return v < 90;
+    case 'sugar': return v > 140 || v < 70;
+    case 'temp': return v >= 37.8;
+    default: return false;
+  }
+}
+const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+const dayKey = (at) => { const d = new Date(at); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+const dayLabel = (at) => {
+  const d = new Date(at), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+  const dm = `${d.getDate()}.${d.getMonth() + 1}`;
+  if (d.toDateString() === now.toDateString()) return `היום · ${dm}`;
+  if (d.toDateString() === y.toDateString()) return `אתמול · ${dm}`;
+  return `יום ${DAYS[d.getDay()]} ${dm}`;
+};
+const hm = (at) => { const d = new Date(at); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const dm = (at) => { const d = new Date(at); return `${d.getDate()}.${d.getMonth() + 1}`; };
+const SHORT = { o2: 'חמצן ל׳/ד׳' };
+
 export function renderVitals(main) {
   const { esc } = ctx;
   const items = allVitals();
-  let html = `<button class="primary full-list" data-act="vAdd"><i class="ti ti-plus"></i> רישום מדידה</button><div class="v-grid">`;
-  for (const t of TYPES) {
+  // Latest value of each measure, big, on top
+  let html = `<div class="vt-grid">` + TYPES.map((t) => {
     const e = items.find((x) => valueText(x, t));
-    html += `<div class="v-card" data-act="vAdd" data-type="${t.key}"><div class="v-label"><i class="ti ${t.icon}"></i> ${t.label}</div>
-      <div class="v-val">${e ? esc(valueText(e, t)) : '—'}${e && t.unit && t.unit !== '%' && t.unit !== '°' ? ` <small>${t.unit}</small>` : ''}</div>
-      <div class="v-when">${e ? when(e.at) : 'עוד לא נמדד'}</div></div>`;
-  }
-  html += `</div><div class="sec-label"><i class="ti ti-history"></i> כל המדידות</div>`;
+    return `<button class="vt-tile${e && isWarn(t, e) ? ' warn' : ''}" data-act="vAdd" data-type="${t.key}">
+      <i class="ti ${t.icon}"></i><div class="vt-val">${e ? esc(valueText(e, t)) : '–'}</div>
+      <small>${SHORT[t.key] || t.label}${e ? ` · ${dm(e.at)}` : ''}</small></button>`;
+  }).join('') + `</div>
+    <button class="primary full-list" data-act="vAdd"><i class="ti ti-plus"></i> רישום מדידה</button>`;
   if (!items.length) html += `<div class="card dr-empty">עוד אין מדידות. לוחצים "רישום מדידה", והתאריך והשעה נכנסים לבד.</div>`;
-  else {
-    html += `<div class="card v-list">` + items.slice(0, 200).map((e) => {
-      const vals = TYPES.map((t) => (valueText(e, t) ? `<span><b>${t.label}</b> ${esc(valueText(e, t))}</span>` : '')).filter(Boolean).join(' · ');
-      return `<div class="v-row"><div class="v-row-main">${vals}${e.note ? `<div class="sub">${esc(e.note)}</div>` : ''}</div>
-        <div class="v-row-meta">${when(e.at)}<br>${esc(e.by || '')}</div>
-        ${e.by === ctx.deviceName() ? `<button class="icon-btn small" data-act="vDel" data-id="${esc(e.id)}" aria-label="מחק"><i class="ti ti-x"></i></button>` : ''}</div>`;
-    }).join('') + `</div>`;
+  let day = null;
+  for (const e of items.slice(0, 200)) {
+    if (dayKey(e.at) !== day) { day = dayKey(e.at); html += `<div class="vt-day">${dayLabel(e.at)}</div>`; }
+    const vals = TYPES.filter((t) => valueText(e, t)).map((t) =>
+      `<span class="${isWarn(t, e) ? 'warn' : ''}"><i class="ti ${t.icon}"></i> ${esc(valueText(e, t))}</span>`).join('');
+    html += `<div class="vt-row"><div class="vt-when"><b>${hm(e.at)}</b>${esc(e.by || '')}</div>
+      <div class="vt-vals">${vals}${e.note ? `<span class="vt-note">· ${esc(e.note)}</span>` : ''}</div>
+      ${e.by === ctx.deviceName() ? `<button class="vt-del" data-act="vDel" data-id="${esc(e.id)}" aria-label="מחק"><i class="ti ti-x"></i></button>` : ''}</div>`;
   }
   main.innerHTML = html;
 }
@@ -94,7 +122,7 @@ function openAdd(type) {
 async function save(ev) {
   ev.preventDefault();
   const f = ev.target;
-  const num = (x) => (x.value === '' ? null : Number(x.value));
+  const num = (x) => (x.value === '' || Number(x.value) === 0 ? null : Number(x.value));
   const e = { by: ctx.deviceName() || 'לא ידוע' };
   const sys = num(f.sys), dia = num(f.dia);
   if ((sys == null) !== (dia == null)) { $('#vError').textContent = 'בלחץ דם צריך את שני המספרים, למשל 130 ו-80'; return; }
