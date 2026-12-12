@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '9.3'; // also update ?v= in index.html
+const APP_VERSION = '9.4'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -346,6 +346,7 @@ document.addEventListener('click', (e) => {
 // ---------- "what's new" note: once per phone after each update ----------
 // Add an entry here with every new version (newest first), in plain Hebrew.
 const CHANGELOG = [
+  { v: '9.4', items: ['הפתק "מה חדש" מראה רק את מה שעוד לא ראית מאז הפעם האחרונה'] },
   { v: '9.3', items: ['אחרי כל עדכון יופיע הפתק הזה ויספר מה חדש'] },
   { v: '9.2', items: ['"מרשמים" נוסף גם לבר התחתון'] },
   { v: '9.1', items: ['ברשימת המדדים, ליד כל אייקון כתוב בקטן מה הוא (סטורציה, דופק וכו׳)'] },
@@ -358,9 +359,12 @@ const CHANGELOG = [
 ];
 const verNum = (v) => Number(v);
 function showWhatsNew() {
-  const seen = LS.get('whatsNewSeen', null);
+  // Only what this phone hasn't seen since it was last opened. Phones from before this note existed:
+  // guess the last version they ran from what it left behind; if unknown, only the latest update.
+  let seen = LS.get('whatsNewSeen', null);
   if (seen === APP_VERSION) return;
-  const list = CHANGELOG.filter((c) => seen == null ? true : verNum(c.v) > verNum(seen)).slice(0, 6);
+  if (seen == null) seen = localStorage.getItem('newSeen') ? '8.9' : localStorage.getItem('rxLocal') ? '8.5' : null;
+  const list = CHANGELOG.filter((c) => (seen == null ? c.v === APP_VERSION : verNum(c.v) > verNum(seen)));
   if (!list.length) { LS.set('whatsNewSeen', APP_VERSION); return; }
   let d = $('#whatsNew');
   if (!d) { d = document.createElement('dialog'); d.id = 'whatsNew'; document.body.appendChild(d); }
