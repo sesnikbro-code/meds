@@ -82,6 +82,7 @@ const dayLabel = (at) => {
 const hm = (at) => { const d = new Date(at); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const dm = (at) => { const d = new Date(at); return `${d.getDate()}.${d.getMonth() + 1}`; };
 const SHORT = { o2: 'חמצן ל׳/ד׳' };
+const ROWLBL = { o2: 'חמצן' };
 
 export function renderVitals(main) {
   const { esc } = ctx;
@@ -99,7 +100,7 @@ export function renderVitals(main) {
   for (const e of items.slice(0, 200)) {
     if (dayKey(e.at) !== day) { day = dayKey(e.at); html += `<div class="vt-day">${dayLabel(e.at)}</div>`; }
     const vals = TYPES.filter((t) => valueText(e, t)).map((t) =>
-      `<span class="${isWarn(t, e) ? 'warn' : ''}"><i class="ti ${t.icon}"></i> ${esc(valueText(e, t))}</span>`).join('');
+      `<span class="vt-item${isWarn(t, e) ? ' warn' : ''}"><i class="ti ${t.icon}"></i><small>${ROWLBL[t.key] || t.label}</small> ${esc(valueText(e, t))}</span>`).join('');
     html += `<div class="vt-row"><div class="vt-when"><b>${hm(e.at)}</b>${esc(e.by || '')}</div>
       <div class="vt-vals">${vals}${e.note ? `<span class="vt-note">· ${esc(e.note)}</span>` : ''}</div>
       ${e.by === ctx.deviceName() ? `<button class="vt-del" data-act="vDel" data-id="${esc(e.id)}" aria-label="מחק"><i class="ti ti-x"></i></button>` : ''}</div>`;

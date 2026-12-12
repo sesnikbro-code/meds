@@ -657,3 +657,7 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .home-grid .home-tile:nth-child(3n+1) .try-me { left:auto; right:-4px; animation:tryBounceS 1s ease-in-out infinite; }
 .home-grid .home-tile:nth-child(3n+1) .try-me::after { left:auto; right:46px; transform:none; }
 .vt-tile small.vt-by { font-size:10px; color:#9aa8a0; margin-top:1px; }
+
+.vt-item { display:inline-flex; align-items:center; gap:2px; }
+.vt-item small { font-size:10.5px; color:#7b8c81; font-weight:500; margin-inline-end:2px; }
+.vt-item.warn small { color:#C0392B; }
