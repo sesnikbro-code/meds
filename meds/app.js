@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '9.1'; // also update ?v= in index.html
+const APP_VERSION = '9.2'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -347,6 +347,7 @@ function render() {
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   document.body.classList.toggle('home-view', view === 'home');
   renderRxBar(view);
+  { const nb = document.querySelector('.rx-nb'); const n = rxDue().length; if (nb) { nb.hidden = !n; nb.textContent = n || ''; } }
   $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' || view === 'notes' || view === 'home' || view === 'vitals' || view === 'rx' ? 'none' : '';
   const titles = { rx: 'מרשמים', home: 'ניהול תרופות אבא', vitals: 'מדדים', notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
   $('#title').textContent = titles[view];

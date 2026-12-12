@@ -661,3 +661,5 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .vt-item { display:inline-flex; align-items:center; gap:2px; }
 .vt-item small { font-size:10.5px; color:#7b8c81; font-weight:500; margin-inline-end:2px; }
 .vt-item.warn small { color:#C0392B; }
+.nav button { min-width:0; padding-left:0; padding-right:0; }
+.nav button span { font-size:10px; white-space:nowrap; }
