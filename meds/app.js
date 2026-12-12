@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '9.2'; // also update ?v= in index.html
+const APP_VERSION = '9.3'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -343,6 +343,37 @@ document.addEventListener('click', (e) => {
   const s0 = newSeen(); s0.add(el.dataset.new); LS.set('newSeen', [...s0]);
   el.classList.remove('has-try'); el.querySelector(':scope > .try-me')?.remove();
 }, true);
+// ---------- "what's new" note: once per phone after each update ----------
+// Add an entry here with every new version (newest first), in plain Hebrew.
+const CHANGELOG = [
+  { v: '9.3', items: ['אחרי כל עדכון יופיע הפתק הזה ויספר מה חדש'] },
+  { v: '9.2', items: ['"מרשמים" נוסף גם לבר התחתון'] },
+  { v: '9.1', items: ['ברשימת המדדים, ליד כל אייקון כתוב בקטן מה הוא (סטורציה, דופק וכו׳)'] },
+  { v: '9.0', items: ['במדדים, מתחת לכל ערך אחרון רשום מי מדד'] },
+  { v: '8.9', items: ['כל דבר חדש מקבל בועה ורודה "תנסה אותי!" עד שלוחצים עליו'] },
+  { v: '8.8', items: ['מסך המדדים חדש: הערך האחרון של כל מדד למעלה, ורשימה מסודרת לפי ימים', 'ערך חריג מופיע באדום'] },
+  { v: '8.7', items: ['במלאי: עד מתי התרופה תספיק, והאם המרשם בתוקף עד אז'] },
+  { v: '8.6', items: ['מחיקת מרשם בלחיצה כפולה על הפח'] },
+  { v: '8.5', items: ['עמוד חדש: מרשמים – תאריך קבלה, תפוגה, והתראה לפני שנגמר', 'פס אדום קטן מתריע על מרשם שצריך לחדש (מחליקים אותו הצידה ל-24 שעות)'] },
+];
+const verNum = (v) => Number(v);
+function showWhatsNew() {
+  const seen = LS.get('whatsNewSeen', null);
+  if (seen === APP_VERSION) return;
+  const list = CHANGELOG.filter((c) => seen == null ? true : verNum(c.v) > verNum(seen)).slice(0, 6);
+  if (!list.length) { LS.set('whatsNewSeen', APP_VERSION); return; }
+  let d = $('#whatsNew');
+  if (!d) { d = document.createElement('dialog'); d.id = 'whatsNew'; document.body.appendChild(d); }
+  d.innerHTML = `<div class="wn-note"><div class="wn-pin"></div>
+    <h2><i class="ti ti-sparkles"></i> מה חדש</h2><div class="wn-ver">גרסה ${APP_VERSION}</div>
+    ${list.map((c) => `<div class="wn-v">גרסה ${c.v}</div><ul>${c.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}
+    <button type="button" class="primary wn-ok">הבנתי</button></div>`;
+  d.querySelector('.wn-ok').onclick = () => { LS.set('whatsNewSeen', APP_VERSION); d.close(); };
+  d.addEventListener('cancel', (e) => e.preventDefault(), { once: true });
+  d.showModal();
+}
+setTimeout(() => { if (document.querySelector('#lock:not([hidden])')) LS.set('whatsNewSeen', APP_VERSION); else showWhatsNew(); }, 900);
+
 function render() {
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   document.body.classList.toggle('home-view', view === 'home');
