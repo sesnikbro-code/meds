@@ -91,7 +91,7 @@ export function renderVitals(main) {
     const e = items.find((x) => valueText(x, t));
     return `<button class="vt-tile${e && isWarn(t, e) ? ' warn' : ''}" data-act="vAdd" data-type="${t.key}">
       <i class="ti ${t.icon}"></i><div class="vt-val">${e ? esc(valueText(e, t)) : '–'}</div>
-      <small>${SHORT[t.key] || t.label}${e ? ` · ${dm(e.at)}` : ''}</small></button>`;
+      <small>${SHORT[t.key] || t.label}${e ? ` · ${dm(e.at)}` : ''}</small>${e?.by ? `<small class="vt-by">${esc(e.by)}</small>` : ''}</button>`;
   }).join('') + `</div>
     <button class="primary full-list" data-act="vAdd" data-new="vAdd-8.8"><i class="ti ti-plus"></i> רישום מדידה</button>`;
   if (!items.length) html += `<div class="card dr-empty">עוד אין מדידות. לוחצים "רישום מדידה", והתאריך והשעה נכנסים לבד.</div>`;

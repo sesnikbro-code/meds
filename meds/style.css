@@ -656,3 +656,4 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .home-grid .home-tile:nth-child(3n) .try-me::after { left:46px; }
 .home-grid .home-tile:nth-child(3n+1) .try-me { left:auto; right:-4px; animation:tryBounceS 1s ease-in-out infinite; }
 .home-grid .home-tile:nth-child(3n+1) .try-me::after { left:auto; right:46px; transform:none; }
+.vt-tile small.vt-by { font-size:10px; color:#9aa8a0; margin-top:1px; }
