@@ -90,7 +90,7 @@ export function checkApptReminders() {
     const where = d.place || fullAddr(d) ? ` · ${d.place || ''}${fullAddr(d) ? ` (${fullAddr(d)})` : ''}` : '';
     const steps = [
       { k: 'eve', from: eve, title: `תזכורת ליווי – מחר ${d.name}`, body: `מחר${d.time ? ` ב-${d.time}` : ''}${where}${bring.length ? `\nלהביא: ${bring.join(', ')}` : ''}` },
-      { k: 'soon', from: before, title: `בעוד שעתיים – ליווי אבא ל${d.name}`, body: `${d.time ? `ב-${d.time}` : ''}${where}${bring.length ? `\nלהביא: ${bring.join(', ')}` : ''}` },
+      { k: 'soon', from: before, title: `בעוד שעתיים – ליווי ${window.PNAME} ל${d.name}`, body: `${d.time ? `ב-${d.time}` : ''}${where}${bring.length ? `\nלהביא: ${bring.join(', ')}` : ''}` },
     ];
     for (const st of steps) {
       const key = `${d.id}_${d.date}_${d.time}_${st.k}`;

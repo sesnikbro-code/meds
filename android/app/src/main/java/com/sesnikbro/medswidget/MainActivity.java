@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
         root.setPadding(48, 64, 48, 48);
         root.setBackgroundColor(Color.WHITE);
 
-        TextView title = text("ניהול תרופות אבא", 28, "#009C3B");
+        TextView title = text("ניהול תרופות", 28, "#009C3B");
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
         root.addView(text("שעון מעורר לתרופות: הטלפון יצלצל בשעת כל תרופה, גם כשהאפליקציה סגורה. אם מישהו כבר סימן שנתן את התרופה, הוא לא יצלצל.", 16, "#333333"));

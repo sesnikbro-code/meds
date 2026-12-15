@@ -676,3 +676,23 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .wn-v { font-size:12.5px; font-weight:700; color:#8a7a22; margin-top:10px; }
 .wn-note ul { margin:4px 0 0; padding-inline-start:18px; font-size:15px; line-height:1.5; }
 .wn-ok { width:100%; margin-top:16px; padding:12px; font-size:17px; border-radius:12px; }
+
+/* ---- patients ---- */
+.top { box-shadow: inset 0 4px 0 var(--pcolor, #4E8B6E); }
+.p-switch { display:flex; gap:7px; margin:2px 0 10px; }
+.p-pill { flex:1; min-width:0; position:relative; display:flex; align-items:center; justify-content:center; gap:6px; padding:9px 6px; border-radius:999px;
+  background:#fff; border:2px solid #E1E8E3; font:inherit; font-size:16px; font-weight:700; color:#4b5f53; cursor:pointer; }
+.p-pill .p-dot { width:24px; height:24px; border-radius:50%; background:var(--pc); color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center; flex:none; }
+.p-pill .p-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.p-pill.on { background:var(--pc); border-color:var(--pc); color:#fff; } .p-pill.on .p-dot { background:#ffffff33; }
+.p-badge { min-width:19px; height:19px; padding:0 5px; border-radius:10px; background:#E5484D; color:#fff; font-size:11.5px; line-height:19px; font-style:normal; }
+.p-add { flex:none; width:46px; border-radius:999px; border:2px dashed #9FCDB0; background:transparent; color:var(--accent); font-size:20px; cursor:pointer; }
+.p-chip { display:inline-block; vertical-align:middle; font-size:13px; font-weight:700; color:#fff; background:var(--pcolor); border-radius:999px; padding:2px 10px; margin-inline-start:6px; }
+.p-colors { display:flex; gap:10px; margin:6px 0 12px; }
+.p-colors button { width:34px; height:34px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 0 1px #ccc; cursor:pointer; }
+.p-colors button.on { box-shadow:0 0 0 3px #1f2d25; }
+/* vitals: drink / urine daily totals */
+.vt-sum .vt-val { color:#2A7676; }
+.vt-daysum { font-size:12px; font-weight:600; color:#2A7676; margin-inline-start:8px; }
+.vt-daysum i { font-size:13px; vertical-align:-2px; }
+.vt-daysum { display:block; margin:2px 0 0; }

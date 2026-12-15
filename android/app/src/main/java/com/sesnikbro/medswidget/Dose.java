@@ -11,7 +11,7 @@ import java.util.Locale;
 
 /** One dose of one medication at one time on one day. */
 public class Dose {
-    String date, time, medId, name, text;
+    String date, time, medId, name, text, pid = "main", pname = "";
     double dose = 1;
     boolean hasStock;
 
@@ -49,7 +49,8 @@ public class Dose {
                 d.dose = m.optDouble("dose", 1);
                 if (Double.isNaN(d.dose) || d.dose <= 0) d.dose = 1;
                 d.hasStock = m.has("stock") && !m.isNull("stock");
-                d.text = d.name + " – " + amount(m, d.dose);
+                d.pid = m.optString("_pid", "main"); d.pname = m.optString("_pname", "");
+                d.text = (m.optBoolean("_multi", false) && !d.pname.isEmpty() ? d.pname + " · " : "") + d.name + " – " + amount(m, d.dose);
                 out.add(d);
             }
         }

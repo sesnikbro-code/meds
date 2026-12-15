@@ -1,12 +1,12 @@
-import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=3.1';
-import { createLocalStore, createFirebaseStore } from './store.js?v=5.8';
-import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=4.6';
-import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=7.9';
-import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=7.7';
-import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=7.0';
-import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=9.1';
-import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=8.9';
-import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=8.7';
+import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=10.0';
+import { createLocalStore, createFirebaseStore } from './store.js?v=10.0';
+import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=10.0';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=10.0';
+import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=10.0';
+import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=10.0';
+import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=10.0';
+import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=10.0';
+import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=10.0';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '9.4'; // also update ?v= in index.html
+const APP_VERSION = '10.0'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -272,6 +272,125 @@ function isLate(date, time) {
   return date < today || (date === today && time <= nowHM());
 }
 
+// ---------- patients (אבא, אמא…) ----------
+// Each patient has everything separately (meds, log, vitals, stock, prescriptions, doctors, summaries);
+// only the chat is shared. Switching patient reloads the app with that patient's data.
+const PID = window.PATIENT || 'main';
+const PCOLORS = ['#4E8B6E', '#7A5BB0', '#3A6A9E', '#C0553F', '#A8741F', '#B0406A'];
+const DEFAULT_PATIENTS = [{ id: 'main', name: 'אבא', color: '#4E8B6E', order: 0 }, { id: 'ima', name: 'אמא', color: '#7A5BB0', order: 1 }];
+let patients = LS.get('patientsCache', null) || DEFAULT_PATIENTS;
+const curPatient = () => patients.find((p) => p.id === PID) || { id: PID, name: window.PNAME || '', color: PCOLORS[0] };
+document.documentElement.style.setProperty('--pcolor', curPatient().color);
+const shadow = {}; // other patients' meds + today's log, for their red badge and their reminders
+function switchPatient(id) {
+  if (id === PID) return;
+  LS.set('patient', id);
+  location.reload();
+}
+function pendingIn(data) {
+  if (!data) return 0;
+  const save = S; S = data;
+  try { const today = ymd(new Date()); return slotsFor(today).filter((x) => isLate(today, x.time) && !S.log[keyOf(today, x.med.id, x.time)]).length; }
+  finally { S = save; }
+}
+function patientSwitcher() {
+  if (!patients.length) return '';
+  const other = patients.find((p) => p.id !== PID);
+  return `<div class="p-switch">${patients.map((p) => {
+    const n = p.id === PID ? 0 : pendingIn(shadow[p.id]);
+    return `<button class="p-pill${p.id === PID ? ' on' : ''}" style="--pc:${esc(p.color)}" data-act="patient" data-pid="${esc(p.id)}"${p === other ? ' data-new="patients-10.0"' : ''}>
+      <span class="p-dot">${esc((p.name || '?')[0])}</span><span class="p-name">${esc(p.name)}</span>${n ? `<b class="p-badge">${n > 9 ? '9+' : n}</b>` : ''}</button>`;
+  }).join('')}<button class="p-add" data-act="patientAdd" aria-label="מטופל חדש"><i class="ti ti-user-plus"></i></button></div>`;
+}
+function openPatientAdd() {
+  let d = $('#patientDialog');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'patientDialog';
+    d.innerHTML = `<form method="dialog" class="doc-form"><h2><i class="ti ti-user-plus"></i> מטופל חדש</h2>
+      <label>שם<input name="pname" maxlength="20" placeholder="למשל: סבתא" autocomplete="off"></label>
+      <div class="field-label">צבע</div><div class="p-colors">${PCOLORS.map((c, i) => `<button type="button" data-c="${c}" style="background:${c}"${i === 2 ? ' class="on"' : ''}></button>`).join('')}</div>
+      <p class="form-error" id="pErr"></p>
+      <div class="dialog-actions"><button value="ok" class="primary">הוסף</button><button value="cancel" class="ghost" formnovalidate>ביטול</button></div></form>`;
+    document.body.appendChild(d);
+    d.querySelector('.p-colors').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; d.querySelectorAll('.p-colors button').forEach((x) => x.classList.toggle('on', x === b)); };
+    d.addEventListener('close', async () => {
+      if (d.returnValue !== 'ok') return;
+      const name = d.querySelector('[name=pname]').value.trim();
+      if (!name) return;
+      const color = d.querySelector('.p-colors .on')?.dataset.c || PCOLORS[2];
+      const p = { id: 'p' + Date.now().toString(36), name, color, order: patients.length };
+      patients = [...patients, p]; LS.set('patientsCache', patients);
+      if (store?.root) { try { await store.F.setDoc(store.F.doc(store.F.collection(store.root, 'patients'), p.id), p); } catch (e) { console.error(e); } }
+      toast(`${name} נוסף/ה. לחיצה על השם עוברת אליו/ה`);
+      render();
+    });
+  }
+  d.querySelector('[name=pname]').value = '';
+  d.returnValue = '';
+  d.showModal();
+}
+function connectPatients(store) {
+  const { F } = store;
+  const col = F.collection(store.root, 'patients');
+  F.onSnapshot(col, (snap) => {
+    if (snap.metadata.fromCache && !snap.size) return;
+    if (!snap.size) { for (const p of DEFAULT_PATIENTS) F.setDoc(F.doc(col, p.id), p).catch(console.error); return; }
+    patients = snap.docs.map((d) => ({ ...d.data(), id: d.id })).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+    LS.set('patientsCache', patients);
+    document.documentElement.style.setProperty('--pcolor', curPatient().color);
+    watchOthers(store);
+    render();
+  }, console.error);
+}
+const watching = new Set();
+function watchOthers(store) {
+  const { F } = store;
+  const today = ymd(new Date());
+  for (const p of patients) {
+    if (p.id === PID || watching.has(p.id)) continue;
+    watching.add(p.id);
+    const base = p.id === 'main' ? store.root : F.doc(F.collection(store.root, 'patients'), p.id);
+    shadow[p.id] = { meds: {}, log: {} };
+    F.onSnapshot(F.collection(base, 'meds'), (snap) => {
+      const m = {}; snap.forEach((d) => { m[d.id] = d.data(); });
+      shadow[p.id] = { ...shadow[p.id], meds: m };
+      if (view === 'home') render();
+    }, console.error);
+    F.onSnapshot(F.query(F.collection(base, 'log'), F.where('date', '==', today)), (snap) => {
+      const l = {}; snap.forEach((d) => { l[d.id] = d.data(); });
+      shadow[p.id] = { ...shadow[p.id], log: l };
+      if (view === 'home') render();
+      checkReminders();
+    }, console.error);
+  }
+}
+// Reminders for the other patients too (named), while this phone shows one patient
+function checkShadowReminders() {
+  if (remindersOff() || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const now = new Date(), today = ymd(now), hm = nowHM();
+  const sent = LS.get('shadowSent', {});
+  for (const p of patients) {
+    if (p.id === PID || !shadow[p.id]) continue;
+    const save = S; S = shadow[p.id];
+    try {
+      const due = new Map();
+      for (const { time, med } of slotsFor(today)) {
+        if (time > hm) continue;
+        const [h, m] = time.split(':').map(Number);
+        const minsLate = (now - new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m)) / 60000;
+        const k = `${p.id}|${keyOf(today, med.id, time)}`;
+        if (S.log[keyOf(today, med.id, time)] || sent[k] || minsLate > 90) continue;
+        sent[k] = Date.now();
+        if (!due.has(time)) due.set(time, []);
+        due.get(time).push(med);
+      }
+      for (const [time, meds] of due) notify(`${p.name} – הגיע הזמן לתרופות (${time})`, meds.map((m) => `${m.name} – ${amount(m, m.dose || 1)}`).join('\n'), `meds-${p.id}-${today}-${time}`, [], true);
+    } finally { S = save; }
+  }
+  for (const k of Object.keys(sent)) if (sent[k] < Date.now() - 2 * 864e5) delete sent[k];
+  LS.set('shadowSent', sent);
+}
+
 // ---------- home screen: app-style tiles ----------
 // Each kind of alert has its own on/off switch, per phone
 const ALERTS = [
@@ -310,7 +429,7 @@ function renderHome() {
     { v: 'rx', icon: 'ti-file-certificate', label: 'מרשמים', c: 't-rose', badge: rxDue().length, sub: rxDue().length ? `${rxDue().length} לחידוש` : '', isNew: 'rx-8.5' },
     { v: 'settings', icon: 'ti-settings', label: 'הגדרות', c: 't-slate' },
   ];
-  main.innerHTML = `<div class="home-date">יום ${DAYS[now.getDay()]} · ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}${deviceName() ? ` · שלום ${esc(deviceName())}` : ''}</div>
+  main.innerHTML = patientSwitcher() + `<div class="home-date">יום ${DAYS[now.getDay()]} · ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}${deviceName() ? ` · שלום ${esc(deviceName())}` : ''}</div>
     ${updateBanner()}${stockBanner()}
     <div class="home-grid">${tiles.map((t) => `<button class="home-tile" data-act="go" data-view="${t.v}"${t.isNew ? ` data-new="${t.isNew}"` : ''}>
       <span class="home-ic ${t.c}"><i class="ti ${t.icon}"></i>${t.badge ? `<b class="home-badge">${t.badge > 9 ? '9+' : t.badge}</b>` : t.dot ? '<b class="home-badge dot"></b>' : ''}</span>
@@ -346,6 +465,7 @@ document.addEventListener('click', (e) => {
 // ---------- "what's new" note: once per phone after each update ----------
 // Add an entry here with every new version (newest first), in plain Hebrew.
 const CHANGELOG = [
+  { v: '10.0', items: ['כמה מטופלים: למעלה במסך הבית בוחרים אבא או אמא, ולכל אחד יש הכל בנפרד – תרופות, מדדים, מלאי, מרשמים, טיפול וסיכומים', 'ההודעות משותפות לכולם', 'בועה אדומה על השם של המטופל השני = מנות שלא נלקחו אצלו', 'במדדים: שתייה ושתן במ״ל, עם סיכום יומי', 'כפתור + להוספת מטופל נוסף'] },
   { v: '9.4', items: ['הפתק "מה חדש" מראה רק את מה שעוד לא ראית מאז הפעם האחרונה'] },
   { v: '9.3', items: ['אחרי כל עדכון יופיע הפתק הזה ויספר מה חדש'] },
   { v: '9.2', items: ['"מרשמים" נוסף גם לבר התחתון'] },
@@ -384,8 +504,8 @@ function render() {
   renderRxBar(view);
   { const nb = document.querySelector('.rx-nb'); const n = rxDue().length; if (nb) { nb.hidden = !n; nb.textContent = n || ''; } }
   $('#fab').style.display = view === 'settings' || view === 'docs' || view === 'stock' || view === 'notes' || view === 'home' || view === 'vitals' || view === 'rx' ? 'none' : '';
-  const titles = { rx: 'מרשמים', home: 'ניהול תרופות אבא', vitals: 'מדדים', notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
-  $('#title').textContent = titles[view];
+  const titles = { rx: 'מרשמים', home: 'ניהול תרופות', vitals: 'מדדים', notes: 'הודעות', today: 'היום', progress: 'התקדמות', meds: 'טיפול', stock: 'מלאי', docs: 'סיכומי רופא', settings: 'הגדרות' };
+  $('#title').innerHTML = esc(titles[view]) + (view !== 'home' && patients.length > 1 ? ` <span class="p-chip">${esc(curPatient().name)}</span>` : '');
   $('#topActions').innerHTML = (view === 'home' ? '' : `<button class="icon-btn back-btn" data-act="back" aria-label="חזרה לדף הקודם"><i class="ti ti-arrow-right"></i><span>חזרה</span></button><button class="icon-btn" data-act="home" aria-label="מסך הבית"><i class="ti ti-home"></i></button>`)
     + (view === 'settings' ? '' : `<button class="icon-btn" data-act="settings" aria-label="הגדרות"><i class="ti ti-settings"></i></button>`);
   queueMicrotask(markNew);
@@ -771,6 +891,8 @@ document.addEventListener('click', async (ev) => {
   if (act === 'goStock') { go('stock'); return; }
   if (act?.startsWith('v') && await vitalsAction(act, el)) return;
   if (act?.startsWith('rx') && await rxAction(act, el)) return;
+  if (act === 'patient') { switchPatient(el.dataset.pid); return; }
+  if (act === 'patientAdd') { openPatientAdd(); return; }
   if (act === 'alertToggle') { await toggleAlert(el.dataset.key); return; }
   if (act === 'fold') { toggleFold(el.dataset.key); return; }
   if (act === 'go') { go(el.dataset.view); return; }
@@ -809,7 +931,7 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'prnGive') openPrn(el.dataset.med);
   else if (act === 'report') openReport();
   else if (act === 'weeklyPdf') shareWeeklyPdf(el.closest('.summary').outerHTML);
-  else if (act === 'weeklyWa') { window.open('https://wa.me/?text=' + encodeURIComponent('*סיכום שבועי – אבא*\n' + (() => { const c = el.closest('.summary').cloneNode(true); c.querySelectorAll('.sum-pct, .share-row, .week-meter').forEach((x) => x.remove()); document.body.appendChild(c); const t = c.innerText; c.remove(); return t; })().replace(/\n{3,}/g, '\n\n').trim() + `\n\nנשלח ע"י ${deviceName() || 'לא ידוע'}`), '_blank'); }
+  else if (act === 'weeklyWa') { window.open('https://wa.me/?text=' + encodeURIComponent(`*סיכום שבועי – ${window.PNAME}*\n` + (() => { const c = el.closest('.summary').cloneNode(true); c.querySelectorAll('.sum-pct, .share-row, .week-meter').forEach((x) => x.remove()); document.body.appendChild(c); const t = c.innerText; c.remove(); return t; })().replace(/\n{3,}/g, '\n\n').trim() + `\n\nנשלח ע"י ${deviceName() || 'לא ידוע'}`), '_blank'); }
   else if (act === 'prnDel') prnDelete(el.dataset.key);
   else if (act === 'doUpdate') hardUpdate();
   else if (act === 'checkUpdate') { if (await checkUpdate(true)) hardUpdate(); }
@@ -930,7 +1052,7 @@ function weekDetailText() {
   return t;
 }
 $('#shareListWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(weekDetailText() + `\nנשלח ע"י ${deviceName() || 'לא ידוע'}`), '_blank');
-$('#shareListPdf').onclick = () => sharePdf({ title: 'פירוט 7 ימים אחרונים – אבא', html: $('#listBody').innerHTML, file: 'פירוט שבוע אבא', kind: 'detail' });
+$('#shareListPdf').onclick = () => sharePdf({ title: `פירוט 7 ימים אחרונים – ${window.PNAME}`, html: $('#listBody').innerHTML, file: `פירוט שבוע ${window.PNAME}`, kind: 'detail' });
 $('#closeList').onclick = () => $('#listDialog').close();
 $('#printList').onclick = () => window.print();
 
@@ -1104,8 +1226,9 @@ $('#deleteMed').onclick = async () => {
 };
 
 // ---------- reminders ----------
-async function notify(title, body, tag, keys = []) {
+async function notify(title, body, tag, keys = [], raw = false) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!raw && patients.length > 1 && curPatient().name) title = `${curPatient().name} – ${title}`;
   const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [200, 100, 200], requireInteraction: true, renotify: true, lang: 'he', dir: 'rtl', data: { keys } };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
@@ -1206,14 +1329,15 @@ function announceGiven() {
       return e.prn ? `${m.name} – ${amount(m, Number(e.amount) || 0)} (לפי הצורך, ${e.time})` : `${m.name} – ${amount(m, m.dose || 1)} (של ${e.time})`;
     }).filter(Boolean);
     if (!lines.length) continue;
-    const title = `✓ אבא קיבל ${lines.length > 1 ? `${lines.length} תרופות` : 'תרופה'} · סומן ע"י ${who}`;
+    const title = `✓ ${window.PNAME} קיבל/ה ${lines.length > 1 ? `${lines.length} תרופות` : 'תרופה'} · סומן ע"י ${who}`;
     if (document.hidden) notify(title, lines.join('\n'), `given-${who}-${Date.now()}`);
-    else toast(`✓ ${who}: ${lines.length === 1 ? lines[0] : `אבא קיבל ${lines.length} תרופות`}`);
+    else toast(`✓ ${who}: ${lines.length === 1 ? lines[0] : `${window.PNAME} קיבל/ה ${lines.length} תרופות`}`);
   }
 }
 // Per phone: reminders can be switched off here only; the other phones keep theirs.
 const remindersOff = () => LS.get('remindersOff', false);
 function checkReminders() {
+  checkShadowReminders();
   checkApptReminders();
   checkRxAlerts();
   if (remindersOff() || !('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1341,13 +1465,14 @@ async function start() {
     sync = { mode: 'cloud', status: 'connecting', msg: '' };
     render();
     try {
-      store = await createFirebaseStore(FIREBASE_CONFIG, FAMILY_CODE, onData, onSync, local);
+      store = await createFirebaseStore(FIREBASE_CONFIG, FAMILY_CODE, onData, onSync, local, PID);
       connectDoctorsCloud(store);
       connectDocsCloud(store);
       connectNotesCloud(store);
       connectVitalsCloud(store);
       connectRxCloud(store);
-      applyRenames(store);
+      connectPatients(store);
+      if (PID === 'main') applyRenames(store);
       sendsCol = store.F.collection(store.family, 'sends');
       store.F.onSnapshot(sendsCol, (snap) => setSends(snap.docs.map((d) => d.data())), console.error);
     } catch (e) {

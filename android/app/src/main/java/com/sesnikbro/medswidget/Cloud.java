@@ -22,6 +22,39 @@ public class Cloud {
     static final String DOCS = "projects/" + PROJECT + "/databases/(default)/documents";
     static final String BASE = "https://firestore.googleapis.com/v1/" + DOCS + "/families/" + FAMILY;
 
+    /** Several patients: the first (אבא, id "main") at the family root as before, others under patients/{id}. */
+    static String path(String pid) { return "families/" + FAMILY + (pid == null || pid.isEmpty() || pid.equals("main") ? "" : "/patients/" + pid); }
+    static String base(String pid) { return "https://firestore.googleapis.com/v1/" + DOCS + "/" + path(pid); }
+
+    /** [ [id, name], ... ] — from the family's patients list (default: only אבא). */
+    static java.util.List<String[]> patients(Context c) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        try {
+            String res = http("GET", BASE + "/patients?pageSize=50", null, token(c), null);
+            JSONArray docs = res == null ? null : new JSONObject(res).optJSONArray("documents");
+            java.util.List<JSONObject> l = new java.util.ArrayList<>();
+            if (docs != null) for (int i = 0; i < docs.length(); i++) {
+                JSONObject d = docs.getJSONObject(i), f = d.optJSONObject("fields");
+                if (f == null) continue;
+                String n = d.optString("name");
+                JSONObject p = new JSONObject().put("id", n.substring(n.lastIndexOf('/') + 1))
+                        .put("name", String.valueOf(value(f.optJSONObject("name"))))
+                        .put("order", value(f.optJSONObject("order")) instanceof Double ? (Double) value(f.optJSONObject("order")) : 99);
+                l.add(p);
+            }
+            l.sort((a, b) -> Double.compare(a.optDouble("order", 99), b.optDouble("order", 99)));
+            JSONArray save = new JSONArray();
+            for (JSONObject p : l) save.put(p);
+            if (save.length() > 0) prefs(c).edit().putString("patients", save.toString()).apply();
+        } catch (Exception ignored) { /* use the saved list */ }
+        try {
+            JSONArray a = new JSONArray(prefs(c).getString("patients", "[]"));
+            for (int i = 0; i < a.length(); i++) out.add(new String[]{a.getJSONObject(i).optString("id"), a.getJSONObject(i).optString("name")});
+        } catch (Exception ignored) { }
+        if (out.isEmpty()) out.add(new String[]{"main", "אבא"});
+        return out;
+    }
+
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("meds", Context.MODE_PRIVATE); }
 
     static String http(String method, String url, String body, String token, String contentType) throws Exception {
@@ -89,8 +122,9 @@ public class Cloud {
     }
 
     /** All documents of a collection under the family, as plain JSON objects. */
-    static JSONArray list(Context c, String col) throws Exception {
-        String res = http("GET", BASE + "/" + col + "?pageSize=300", null, token(c), null);
+    static JSONArray list(Context c, String col) throws Exception { return list(c, col, "main"); }
+    static JSONArray list(Context c, String col, String pid) throws Exception {
+        String res = http("GET", base(pid) + "/" + col + "?pageSize=300", null, token(c), null);
         JSONArray out = new JSONArray();
         if (res == null) return out;
         JSONArray docs = new JSONObject(res).optJSONArray("documents");
@@ -107,8 +141,10 @@ public class Cloud {
 
     /** Downloads the medication list and saves it on the phone (used even without internet). */
     static void syncMeds(Context c) throws Exception {
-        String res = http("GET", BASE + "/meds?pageSize=300", null, token(c), null);
+        java.util.List<String[]> pts = patients(c);
         JSONArray meds = new JSONArray();
+        for (String[] pt : pts) {
+        String res = http("GET", base(pt[0]) + "/meds?pageSize=300", null, token(c), null);
         if (res != null) {
             JSONArray docs = new JSONObject(res).optJSONArray("documents");
             if (docs != null) for (int i = 0; i < docs.length(); i++) {
@@ -117,8 +153,10 @@ public class Cloud {
                 JSONObject m = new JSONObject();
                 java.util.Iterator<String> it = f.keys();
                 while (it.hasNext()) { String k = it.next(); Object v = value(f.optJSONObject(k)); if (v != null) m.put(k, v); }
+                m.put("_pid", pt[0]).put("_pname", pt[1]).put("_multi", pts.size() > 1);
                 meds.put(m);
             }
+        }
         }
         prefs(c).edit().putString("meds", meds.toString()).putLong("syncedAt", System.currentTimeMillis()).apply();
     }
@@ -130,11 +168,19 @@ public class Cloud {
     static boolean isTaken(Context c, String key) throws Exception {
         return http("GET", BASE + "/log/" + key, null, token(c), null) != null;
     }
+    static boolean isTaken(Context c, Dose d) throws Exception {
+        return http("GET", base(d.pid) + "/log/" + d.key(), null, token(c), null) != null;
+    }
 
     /** Keys of everything marked as taken on a date (one query). */
     static java.util.Set<String> takenOn(Context c, String date) throws Exception {
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (String[] pt : patients(c)) keys.addAll(takenOn(c, date, pt[0]));
+        return keys;
+    }
+    static java.util.Set<String> takenOn(Context c, String date, String pid) throws Exception {
         String body = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"log\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"date\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"" + date + "\"}}}}}";
-        String res = http("POST", BASE + ":runQuery", body, token(c), null);
+        String res = http("POST", base(pid) + ":runQuery", body, token(c), null);
         java.util.Set<String> keys = new java.util.HashSet<>();
         JSONArray arr = new JSONArray(res == null ? "[]" : res);
         for (int i = 0; i < arr.length(); i++) {
@@ -145,9 +191,10 @@ public class Cloud {
     }
 
     /** Full log entries of a date (for "someone gave a medication" alerts). */
-    static JSONArray logOn(Context c, String date) throws Exception {
+    static JSONArray logOn(Context c, String date) throws Exception { return logOn(c, date, "main"); }
+    static JSONArray logOn(Context c, String date, String pid) throws Exception {
         String body = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"log\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"date\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"" + date + "\"}}}}}";
-        String res = http("POST", BASE + ":runQuery", body, token(c), null);
+        String res = http("POST", base(pid) + ":runQuery", body, token(c), null);
         JSONArray out = new JSONArray();
         JSONArray arr = new JSONArray(res == null ? "[]" : res);
         for (int i = 0; i < arr.length(); i++) {
@@ -170,10 +217,10 @@ public class Cloud {
                 .put("at", new JSONObject().put("integerValue", String.valueOf(System.currentTimeMillis())))
                 .put("by", str(by));
         JSONArray writes = new JSONArray();
-        writes.put(new JSONObject().put("update", new JSONObject().put("name", DOCS + "/families/" + FAMILY + "/log/" + d.key()).put("fields", fields)));
+        writes.put(new JSONObject().put("update", new JSONObject().put("name", DOCS + "/" + path(d.pid) + "/log/" + d.key()).put("fields", fields)));
         if (d.hasStock) {
             writes.put(new JSONObject().put("transform", new JSONObject()
-                    .put("document", DOCS + "/families/" + FAMILY + "/meds/" + d.medId)
+                    .put("document", DOCS + "/" + path(d.pid) + "/meds/" + d.medId)
                     .put("fieldTransforms", new JSONArray().put(new JSONObject().put("fieldPath", "stock")
                             .put("increment", new JSONObject().put("doubleValue", -d.dose))))));
         }

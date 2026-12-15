@@ -39,7 +39,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                 List<Dose> pending = new ArrayList<>();
                 for (Dose d : due) {
                     boolean taken = false;
-                    try { taken = Cloud.isTaken(c, d.key()); } catch (Exception ignored) { /* no internet: ring anyway */ }
+                    try { taken = Cloud.isTaken(c, d); } catch (Exception ignored) { /* no internet: ring anyway */ }
                     if (!taken) pending.add(d);
                 }
                 long since = intent.getLongExtra("since", System.currentTimeMillis());
@@ -64,7 +64,12 @@ public class AlarmReceiver extends BroadcastReceiver {
         String me = p.getString("name", "");
         java.util.Calendar cal = java.util.Calendar.getInstance();
         String today = String.format(java.util.Locale.US, "%04d-%02d-%02d", cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH));
-        org.json.JSONArray log = Cloud.logOn(c, today);
+        java.util.List<String[]> pts = Cloud.patients(c);
+        org.json.JSONArray log = new org.json.JSONArray();
+        for (String[] pt : pts) {
+            org.json.JSONArray l = Cloud.logOn(c, today, pt[0]);
+            for (int i = 0; i < l.length(); i++) log.put(l.getJSONObject(i).put("_pname", pts.size() > 1 ? pt[1] : ""));
+        }
         org.json.JSONArray meds = Cloud.cachedMeds(c);
         java.util.Map<String, String> names = new java.util.HashMap<>();
         for (int i = 0; i < meds.length(); i++) { org.json.JSONObject m = meds.optJSONObject(i); if (m != null) names.put(m.optString("id"), m.optString("name")); }
@@ -80,6 +85,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             String name = names.containsKey(e.optString("medId")) ? names.get(e.optString("medId")) : "תרופה";
             StringBuilder sb = byWho.computeIfAbsent(by, k -> new StringBuilder());
             if (sb.length() > 0) sb.append("\n");
+            if (!e.optString("_pname").isEmpty()) sb.append(e.optString("_pname")).append(": ");
             sb.append(name).append(e.optBoolean("prn", false) ? " (לפי הצורך)" : " (של " + e.optString("time") + ")");
             count.put(by, count.getOrDefault(by, 0) + 1);
         }
@@ -94,7 +100,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             String text = w.getValue().toString();
             nm.notify(id++, new Notification.Builder(c, "meds-given")
                     .setSmallIcon(android.R.drawable.checkbox_on_background)
-                    .setContentTitle("✓ אבא קיבל " + (n > 1 ? n + " תרופות" : "תרופה") + " · סומן ע\"י " + w.getKey())
+                    .setContentTitle("✓ " + (pts.size() > 1 ? "סומנו " + (n > 1 ? n + " תרופות" : "תרופה") : "אבא קיבל " + (n > 1 ? n + " תרופות" : "תרופה")) + " · ע\"י " + w.getKey())
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setContentIntent(openApp)
@@ -107,7 +113,12 @@ public class AlarmReceiver extends BroadcastReceiver {
     static void announceRx(Context c) throws Exception {
         android.content.SharedPreferences p = Cloud.prefs(c);
         if (!p.getBoolean("rxAlerts", true)) return;
-        org.json.JSONArray rx = Cloud.list(c, "rx");
+        java.util.List<String[]> pts = Cloud.patients(c);
+        org.json.JSONArray rx = new org.json.JSONArray();
+        for (String[] pt : pts) {
+            org.json.JSONArray l = Cloud.list(c, "rx", pt[0]);
+            for (int i = 0; i < l.length(); i++) rx.put(l.getJSONObject(i).put("_pname", pts.size() > 1 ? pt[1] : ""));
+        }
         java.util.Calendar today = java.util.Calendar.getInstance();
         today.set(java.util.Calendar.HOUR_OF_DAY, 12); today.set(java.util.Calendar.MINUTE, 0); today.set(java.util.Calendar.SECOND, 0);
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
@@ -134,7 +145,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             PendingIntent openApp = PendingIntent.getActivity(c, 11, MedsWidget.openAppIntent(c), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             nm.notify(1100 + (id.hashCode() & 0xff), new Notification.Builder(c, "meds-rx")
                     .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                    .setContentTitle("מרשם צריך חידוש: " + r.optString("name"))
+                    .setContentTitle((r.optString("_pname").isEmpty() ? "" : r.optString("_pname") + " – ") + "מרשם צריך חידוש: " + r.optString("name"))
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setContentIntent(openApp)
@@ -149,7 +160,8 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (!p.getBoolean("rxAlerts", true)) return;
         try { Cloud.syncMeds(c); } catch (Exception ignored) { }
         org.json.JSONArray meds = Cloud.cachedMeds(c);
-        org.json.JSONArray rx = Cloud.list(c, "rx");
+        java.util.Map<String, org.json.JSONArray> rxOf = new java.util.HashMap<>();
+        for (String[] pt : Cloud.patients(c)) { try { rxOf.put(pt[0], Cloud.list(c, "rx", pt[0])); } catch (Exception e) { rxOf.put(pt[0], new org.json.JSONArray()); } }
         java.util.Calendar cal = java.util.Calendar.getInstance();
         String today = String.format(java.util.Locale.US, "%04d-%02d-%02d", cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH));
         NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -176,6 +188,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             String outDm = out.get(java.util.Calendar.DAY_OF_MONTH) + "." + (out.get(java.util.Calendar.MONTH) + 1);
             // latest prescription expiry for this medication (same name, or same first word)
             String until = null;
+            org.json.JSONArray rx = rxOf.containsKey(m.optString("_pid", "main")) ? rxOf.get(m.optString("_pid", "main")) : new org.json.JSONArray();
             for (int j = 0; j < rx.length(); j++) {
                 org.json.JSONObject r = rx.optJSONObject(j);
                 if (r == null || r.optString("expiry").isEmpty() || !sameMed(r.optString("name"), name)) continue;
@@ -191,7 +204,7 @@ public class AlarmReceiver extends BroadcastReceiver {
             PendingIntent openApp = PendingIntent.getActivity(c, 12, MedsWidget.openAppIntent(c), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             nm.notify(1400 + (id.hashCode() & 0xff), new Notification.Builder(c, "meds-stock")
                     .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                    .setContentTitle(ok ? "מלאי נמוך: " + name : "⚠️ " + name + ": אין מרשם בתוקף")
+                    .setContentTitle((m.optBoolean("_multi", false) ? m.optString("_pname") + " – " : "") + (ok ? "מלאי נמוך: " + name : "⚠️ " + name + ": אין מרשם בתוקף"))
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setContentIntent(openApp)

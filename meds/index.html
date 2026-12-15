@@ -4,12 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F3F6F3">
-  <title>ניהול תרופות אבא</title>
-  <link rel="manifest" href="manifest.json?v=9.4">
+  <title>ניהול תרופות</title>
+  <link rel="manifest" href="manifest.json?v=10.0">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=9.4">
+  <link rel="stylesheet" href="style.css?v=10.0">
+  <script>
+    // Several patients (אבא, אמא…): each one's data on this phone is kept apart. Keys of the first patient
+    // stay as they were; another patient's keys get a prefix. Things about the phone/person stay shared.
+    (function () {
+      var pid = null;
+      try { pid = JSON.parse(window.localStorage.getItem('patient') || 'null'); } catch (e) {}
+      window.PATIENT = pid || 'main';
+      var list = null;
+      try { list = JSON.parse(window.localStorage.getItem('patientsCache') || 'null'); } catch (e) {}
+      var me = (list || []).filter(function (p) { return p.id === window.PATIENT; })[0];
+      window.PNAME = me ? me.name : (window.PATIENT === 'main' ? 'אבא' : window.PATIENT === 'ima' ? 'אמא' : '');
+      if (window.PATIENT === 'main') return;
+      var GLOBAL = /^(patient|patientsCache|deviceName|accessOk|familyCode|whatsNewSeen|newSeen|notes.*|remindersOff|givenAlertsOff|apptAlertsOff|stockAlertsOff|rxAlertsOff|renamed_.*|rxTried|shadow.*)$/;
+      var P = 'p:' + window.PATIENT + ':';
+      var S = Storage.prototype, g = S.getItem, st = S.setItem, rm = S.removeItem;
+      var k = function (key) { key = String(key); return GLOBAL.test(key) ? key : P + key; };
+      S.getItem = function (key) { return g.call(this, k(key)); };
+      S.setItem = function (key, v) { return st.call(this, k(key), v); };
+      S.removeItem = function (key) { return rm.call(this, k(key)); };
+    })();
+  </script>
 </head>
 <body class="locked">
   <header class="top">
@@ -299,6 +320,8 @@
         <label>סוכר<input name="sugar" type="number" inputmode="numeric" placeholder="110"></label>
         <label>חמצן ליטר/דקה<input name="o2" type="number" inputmode="decimal" step="0.5" placeholder="2"></label>
         <label>חום<input name="temp" type="number" inputmode="decimal" step="0.1" placeholder="36.8"></label>
+        <label>שתייה (מ״ל)<input name="drink" type="number" inputmode="numeric" step="10" placeholder="250"></label>
+        <label>שתן (מ״ל)<input name="urine" type="number" inputmode="numeric" step="10" placeholder="300"></label>
       </div>
       <label>הערה<input name="note" type="text" placeholder="לא חובה"></label>
       <div class="v-form-grid"><label>תאריך<input name="date" type="date"></label><label>שעה<input name="time" type="time"></label></div>
@@ -341,6 +364,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=9.4"></script>
+  <script type="module" src="app.js?v=10.0"></script>
 </body>
 </html>

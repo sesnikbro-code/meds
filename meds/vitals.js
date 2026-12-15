@@ -15,11 +15,15 @@ export const TYPES = [
   { key: 'sugar', label: 'סוכר', unit: 'מ"ג/ד"ל', icon: 'ti-droplet' },
   { key: 'o2', label: 'חמצן (זרימה)', unit: 'ליטר/דקה', icon: 'ti-wind' },
   { key: 'temp', label: 'חום', unit: '°', icon: 'ti-temperature' },
+  { key: 'drink', label: 'שתייה', unit: 'מ"ל', icon: 'ti-cup', sum: true },
+  { key: 'urine', label: 'שתן', unit: 'מ"ל', icon: 'ti-droplet-half-2', sum: true },
 ];
+const ML = (n) => `${Math.round(n).toLocaleString('he-IL')} מ"ל`;
 export function valueText(e, t) {
   const v = e[t.key];
   if (v == null || v === '' || v === 0) return ''; // 0 = not measured
   if (t.key === 'bp' && (!v.sys || !v.dia)) return '';
+  if (t.sum) return ML(v);
   return t.fmt ? t.fmt(v) : `${v}${t.unit === '%' || t.unit === '°' ? t.unit : ''}`;
 }
 
@@ -88,7 +92,14 @@ export function renderVitals(main) {
   const { esc } = ctx;
   const items = allVitals();
   // Latest value of each measure, big, on top
+  const todayKey = dayKey(Date.now());
+  const dayTotal = (key, dk) => items.filter((x) => dayKey(x.at) === dk && x[key]).reduce((a, x) => a + Number(x[key] || 0), 0);
   let html = `<div class="vt-grid">` + TYPES.map((t) => {
+    if (t.sum) {
+      const tot = dayTotal(t.key, todayKey);
+      return `<button class="vt-tile vt-sum" data-act="vAdd" data-type="${t.key}"${t.key === 'drink' ? ' data-new="drink-10.0"' : ''}><i class="ti ${t.icon}"></i><div class="vt-val">${tot ? Math.round(tot).toLocaleString('he-IL') : '0'}</div>
+        <small>${t.label} היום · מ"ל</small></button>`;
+    }
     const e = items.find((x) => valueText(x, t));
     return `<button class="vt-tile${e && isWarn(t, e) ? ' warn' : ''}" data-act="vAdd" data-type="${t.key}">
       <i class="ti ${t.icon}"></i><div class="vt-val">${e ? esc(valueText(e, t)) : '–'}</div>
@@ -98,7 +109,11 @@ export function renderVitals(main) {
   if (!items.length) html += `<div class="card dr-empty">עוד אין מדידות. לוחצים "רישום מדידה", והתאריך והשעה נכנסים לבד.</div>`;
   let day = null;
   for (const e of items.slice(0, 200)) {
-    if (dayKey(e.at) !== day) { day = dayKey(e.at); html += `<div class="vt-day">${dayLabel(e.at)}</div>`; }
+    if (dayKey(e.at) !== day) {
+      day = dayKey(e.at);
+      const dr = dayTotal('drink', day), ur = dayTotal('urine', day);
+      html += `<div class="vt-day">${dayLabel(e.at)}${dr || ur ? `<span class="vt-daysum">${dr ? `<i class="ti ti-cup"></i> שתה ${ML(dr)}` : ''}${dr && ur ? ' · ' : ''}${ur ? `<i class="ti ti-droplet-half-2"></i> שתן ${ML(ur)}` : ''}</span>` : ''}</div>`;
+    }
     const vals = TYPES.filter((t) => valueText(e, t)).map((t) =>
       `<span class="vt-item${isWarn(t, e) ? ' warn' : ''}"><i class="ti ${t.icon}"></i><small>${ROWLBL[t.key] || t.label}</small> ${esc(valueText(e, t))}</span>`).join('');
     html += `<div class="vt-row"><div class="vt-when"><b>${hm(e.at)}</b>${esc(e.by || '')}</div>
@@ -128,7 +143,7 @@ async function save(ev) {
   const sys = num(f.sys), dia = num(f.dia);
   if ((sys == null) !== (dia == null)) { $('#vError').textContent = 'בלחץ דם צריך את שני המספרים, למשל 130 ו-80'; return; }
   if (sys != null) e.bp = { sys, dia };
-  for (const k of ['pulse', 'sat', 'sugar', 'o2', 'temp']) { const v = num(f[k]); if (v != null) e[k] = v; }
+  for (const k of ['pulse', 'sat', 'sugar', 'o2', 'temp', 'drink', 'urine']) { const v = num(f[k]); if (v != null) e[k] = v; }
   if (f.note.value.trim()) e.note = f.note.value.trim();
   if (!TYPES.some((t) => valueText(e, t))) { $('#vError').textContent = 'מלא לפחות מדד אחד'; return; }
   e.at = new Date(`${f.date.value}T${f.time.value || '00:00'}`).getTime() || Date.now();

@@ -36,7 +36,7 @@ export function createLocalStore(onData) {
   };
 }
 
-export async function createFirebaseStore(config, code, onData, onSync, local) {
+export async function createFirebaseStore(config, code, onData, onSync, local, pid = 'main') {
   const [{ initializeApp }, A, F] = await Promise.all([
     import(FB + 'firebase-app.js'),
     import(FB + 'firebase-auth.js'),
@@ -48,9 +48,11 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
   try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache() }); }
   catch { db = F.getFirestore(app); }
 
-  const medsCol = F.collection(db, 'families', code, 'meds');
-  const logCol = F.collection(db, 'families', code, 'log');
-  const deletedCol = F.collection(db, 'families', code, 'deleted'); // ids of deleted medications, so old phones don't bring them back
+  // The first patient (אבא) lives at the family root as before; every other patient under families/{code}/patients/{id}
+  const base = pid === 'main' ? ['families', code] : ['families', code, 'patients', pid];
+  const medsCol = F.collection(db, ...base, 'meds');
+  const logCol = F.collection(db, ...base, 'log');
+  const deletedCol = F.collection(db, ...base, 'deleted'); // ids of deleted medications, so old phones don't bring them back
   const since = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10);
 
   const S = { meds: {}, log: {} };
@@ -63,7 +65,7 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
 
   // First time on this phone with the cloud: add what was saved only on this phone (nothing is overwritten).
   async function migrate() {
-    const flag = 'migrated-' + code;
+    const flag = 'migrated-' + code; // per patient on this phone (storage is kept apart per patient)
     if (localStorage.getItem(flag)) return;
     const old = local.snapshot();
     const gone = new Set((await F.getDocs(deletedCol)).docs.map((d) => d.id));
@@ -102,7 +104,7 @@ export async function createFirebaseStore(config, code, onData, onSync, local) {
   }, onErr);
 
   return {
-    F, db, family: F.doc(db, 'families', code),
+    F, db, family: F.doc(db, ...base), root: F.doc(db, 'families', code), pid,
     async saveMed(m) { await F.setDoc(F.doc(medsCol, m.id), m); },
     async deleteMed(id) {
       const b = F.writeBatch(db);

@@ -152,7 +152,7 @@ function stockText() {
   const T = [];
   if (low.length) T.push(`*⚠️ חוסרים – צריך לקנות (${low.length}):*`, ...low.map((m) => `${line(m)}\n  ${rxText(m)}`), '');
   else T.push('*✅ אין חוסרים*', '');
-  T.push(`*מלאי תרופות – אבא*`, `נכון ל-${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())} · נשלח ע"י ${ctx.deviceName() || 'לא ידוע'}`, '');
+  T.push(`*מלאי תרופות – ${window.PNAME}*`, `נכון ל-${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())} · נשלח ע"י ${ctx.deviceName() || 'לא ידוע'}`, '');
   if (ok.length) T.push('*יש מספיק:*', ...ok.map(line), '');
   const none = ctx.activeMeds().filter((m) => tracked(m) && m.stock == null);
   if (none.length) T.push('*לא נספר:*', none.map((m) => m.name).join(', '));
@@ -173,7 +173,7 @@ export function stockAction(act, el) {
   if (act === 'stockShare') { shareStock(); return true; }
   if (act === 'stockPdf') {
     const html = '<div class="wa-preview pdf-text">' + ctx.esc(stockText()).replace(/\*([^*\n]+)\*/g, '<b>$1</b>') + '</div>';
-    ctx.sharePdf({ title: 'מלאי תרופות – אבא', html, file: 'מלאי תרופות אבא' });
+    ctx.sharePdf({ title: `מלאי תרופות – ${window.PNAME}`, html, file: `מלאי תרופות ${window.PNAME}` });
     return true;
   }
   if (act === 'stockPreview') { previewStock(); return true; }

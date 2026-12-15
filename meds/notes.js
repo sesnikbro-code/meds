@@ -20,8 +20,8 @@ export function initNotes(c) {
 }
 
 export function connectNotesCloud(store) {
-  const { F, family } = store;
-  const col = F.collection(family, 'notes');
+  const { F } = store;
+  const col = F.collection(store.root || store.family, 'notes'); // one chat for the whole family, whichever patient is open
   cloud = { F, col };
   F.onSnapshot(col, (snap) => {
     notes = snap.docs.map((d) => ({ id: d.id, ...d.data() }));

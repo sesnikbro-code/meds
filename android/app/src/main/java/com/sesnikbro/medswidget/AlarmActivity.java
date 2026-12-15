@@ -125,7 +125,7 @@ public class AlarmActivity extends Activity {
         new Thread(() -> {
             List<Dose> still = new ArrayList<>();
             for (Dose d : pending) {
-                try { if (!Cloud.isTaken(this, d.key())) still.add(d); } catch (Exception e) { still.add(d); }
+                try { if (!Cloud.isTaken(this, d)) still.add(d); } catch (Exception e) { still.add(d); }
             }
             h.post(() -> {
                 if (isFinishing()) return;

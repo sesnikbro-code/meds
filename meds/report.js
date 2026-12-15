@@ -55,9 +55,9 @@ function build() {
   const sender = ctx.deviceName() || 'לא ידוע';
   const now = new Date();
   const stampTime = `${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  H.push(`<div class="rp-head"><div><h2>סיכום טיפול – אבא</h2><div class="rp-range">${range} (${days} ימים)</div></div>
+  H.push(`<div class="rp-head"><div><h2>סיכום טיפול – ${window.PNAME}</h2><div class="rp-range">${range} (${days} ימים)</div></div>
     <div class="rp-sign">${signature(sender)}<div class="rp-stamp"><div class="st-name">${esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div></div>`);
-  T.push(`*סיכום טיפול – אבא*`, `${range} (${days} ימים)`, `נשלח ע"י: ${sender} · ${stampTime}`, '');
+  T.push(`*סיכום טיפול – ${window.PNAME}*`, `${range} (${days} ימים)`, `נשלח ע"י: ${sender} · ${stampTime}`, '');
 
   // 1. medication list, like the paper: one row per medication, a column for morning / noon / evening
   const fixed = meds.filter((m) => !m.prn).sort((a, b) => (a.times?.[0] || '').localeCompare(b.times?.[0] || '') || a.name.localeCompare(b.name, 'he'));
@@ -197,7 +197,7 @@ async function makePdf(el = $('#reportBody')) {
 
 // The weekly summary card from the Today screen, as a ready PDF with the sender's stamp — then share it.
 export function shareWeeklyPdf(cardHtml) {
-  return sharePdf({ title: 'סיכום שבועי – אבא', html: cardHtml, file: 'סיכום שבועי אבא', kind: 'weekly' });
+  return sharePdf({ title: `סיכום שבועי – ${window.PNAME}`, html: cardHtml, file: `סיכום שבועי ${window.PNAME}`, kind: 'weekly' });
 }
 // Any piece of the app as a PDF with the sender's stamp, then the phone's share sheet (WhatsApp etc.)
 export async function sharePdf({ title, html, file, kind }) {
@@ -208,7 +208,7 @@ export async function sharePdf({ title, html, file, kind }) {
   const box = document.createElement('div');
   box.className = 'rp-body weekly-pdf';
   box.style.cssText = 'position:absolute;left:-10000px;top:0;width:720px;';
-  box.innerHTML = `<div class="rp-head"><div><h2>סיכום שבועי – אבא</h2></div>
+  box.innerHTML = `<div class="rp-head"><div><h2>סיכום שבועי – ${window.PNAME}</h2></div>
     <div class="rp-sign">${signature(sender)}<div class="rp-stamp"><div class="st-name">${ctx.esc(sender)}</div><div class="st-time" dir="ltr">${stampTime}</div></div></div></div>${html}`;
   box.querySelector('h2').textContent = title;
   box.querySelectorAll('.share-row, .sum-actions, [data-act="vDel"]').forEach((b) => b.remove());
@@ -244,9 +244,9 @@ export function initReport(c) {
     btn.disabled = true; btn.textContent = 'מכין PDF…';
     try {
       const blob = await makePdf();
-      const name = `סיכום טיפול אבא ${new Date().toLocaleDateString('he-IL').replace(/\./g, '-')}.pdf`;
+      const name = `סיכום טיפול ${window.PNAME} ${new Date().toLocaleDateString('he-IL').replace(/\./g, '-')}.pdf`;
       const file = new File([blob], name, { type: 'application/pdf' });
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'סיכום טיפול – אבא' });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `סיכום טיפול – ${window.PNAME}` });
       else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
       logSend('pdf');
     } catch (e) {
