@@ -3,7 +3,7 @@ import { createLocalStore, createFirebaseStore } from './store.js?v=10.0';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=10.0';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=10.0';
 import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=10.0';
-import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=10.0';
+import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=10.1';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=10.0';
 import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=10.0';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=10.0';
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '10.0'; // also update ?v= in index.html
+const APP_VERSION = '10.1'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -465,6 +465,7 @@ document.addEventListener('click', (e) => {
 // ---------- "what's new" note: once per phone after each update ----------
 // Add an entry here with every new version (newest first), in plain Hebrew.
 const CHANGELOG = [
+  { v: '10.1', items: ['בהודעות: כפתור קטן להעתקת הודעה (ליד הפח)'] },
   { v: '10.0', items: ['כמה מטופלים: למעלה במסך הבית בוחרים אבא או אמא, ולכל אחד יש הכל בנפרד – תרופות, מדדים, מלאי, מרשמים, טיפול וסיכומים', 'ההודעות משותפות לכולם', 'בועה אדומה על השם של המטופל השני = מנות שלא נלקחו אצלו', 'במדדים: שתייה ושתן במ״ל, עם סיכום יומי', 'כפתור + להוספת מטופל נוסף'] },
   { v: '9.4', items: ['הפתק "מה חדש" מראה רק את מה שעוד לא ראית מאז הפעם האחרונה'] },
   { v: '9.3', items: ['אחרי כל עדכון יופיע הפתק הזה ויספר מה חדש'] },
@@ -887,7 +888,7 @@ document.addEventListener('click', async (ev) => {
   if (act === 'drOpenView') { openDoctorCard(el.dataset.dr); go('meds'); return; }
   if (act?.startsWith('dr') && doctorsAction(act, el)) return;
   if (act?.startsWith('stock') && stockAction(act, el)) return;
-  if (act === 'noteDel') { await notesAction(act, el); return; }
+  if (act === 'noteDel' || act === 'noteCopy') { await notesAction(act, el); return; }
   if (act === 'goStock') { go('stock'); return; }
   if (act?.startsWith('v') && await vitalsAction(act, el)) return;
   if (act?.startsWith('rx') && await rxAction(act, el)) return;

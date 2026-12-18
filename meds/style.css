@@ -696,3 +696,6 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .vt-daysum { font-size:12px; font-weight:600; color:#2A7676; margin-inline-start:8px; }
 .vt-daysum i { font-size:13px; vertical-align:-2px; }
 .vt-daysum { display:block; margin:2px 0 0; }
+.note-copy { position:absolute; bottom:1px; inset-inline-start:24px; background:none; border:0; color:var(--accent); font-size:14px; padding:2px; opacity:.85; cursor:pointer; }
+.note-copy.done { color:#2F7A55; opacity:1; }
+.note-bubble { min-width:96px; padding-bottom:22px; }

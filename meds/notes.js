@@ -80,8 +80,7 @@ function renderList() {
     lastDay = day;
     return `${sep}<div class="note ${mine ? 'mine' : 'theirs'}">
       ${mine ? '' : `<div class="note-name">${esc(n.by || 'לא ידוע')}</div>`}
-      <div class="note-bubble">${esc(n.text)}<span class="note-time">${when(n.at)}</span>
-        <button class="note-del" data-act="noteDel" data-id="${esc(n.id)}" aria-label="מחק הודעה"><i class="ti ti-trash"></i></button></div>
+      <div class="note-bubble">${esc(n.text)}<span class="note-time">${when(n.at)}</span><button class="note-copy" data-act="noteCopy" data-id="${esc(n.id)}" aria-label="העתק הודעה"><i class="ti ti-copy"></i></button><button class="note-del" data-act="noteDel" data-id="${esc(n.id)}" aria-label="מחק הודעה"><i class="ti ti-trash"></i></button></div>
     </div>`;
   }).join('');
   box.scrollTop = box.scrollHeight;
@@ -135,6 +134,16 @@ function askDelete() {
 }
 
 export async function notesAction(act, el) {
+  if (act === 'noteCopy') {
+    const n = notes.find((x) => x.id === el.dataset.id);
+    if (!n) return true;
+    try { await navigator.clipboard.writeText(n.text); }
+    catch { const t = document.createElement('textarea'); t.value = n.text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    el.innerHTML = '<i class="ti ti-check"></i>'; el.classList.add('done');
+    setTimeout(() => { el.innerHTML = '<i class="ti ti-copy"></i>'; el.classList.remove('done'); }, 1500);
+    ctx.toast('ההודעה הועתקה');
+    return true;
+  }
   if (act !== 'noteDel') return false;
   const id = el.dataset.id;
   const who = await askDelete();
