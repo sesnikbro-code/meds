@@ -6,7 +6,7 @@ import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './re
 import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=10.1';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=10.0';
 import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=10.0';
-import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=10.0';
+import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=10.2';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '10.1'; // also update ?v= in index.html
+const APP_VERSION = '10.2'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -465,6 +465,7 @@ document.addEventListener('click', (e) => {
 // ---------- "what's new" note: once per phone after each update ----------
 // Add an entry here with every new version (newest first), in plain Hebrew.
 const CHANGELOG = [
+  { v: '10.2', items: ['במלאי: מתחת לכל תרופה רשום מתי עודכן לאחרונה, מי עדכן, ואם זו ספירה או קופסה שנוספה'] },
   { v: '10.1', items: ['בהודעות: כפתור קטן להעתקת הודעה (ליד הפח)'] },
   { v: '10.0', items: ['כמה מטופלים: למעלה במסך הבית בוחרים אבא או אמא, ולכל אחד יש הכל בנפרד – תרופות, מדדים, מלאי, מרשמים, טיפול וסיכומים', 'ההודעות משותפות לכולם', 'בועה אדומה על השם של המטופל השני = מנות שלא נלקחו אצלו', 'במדדים: שתייה ושתן במ״ל, עם סיכום יומי', 'כפתור + להוספת מטופל נוסף'] },
   { v: '9.4', items: ['הפתק "מה חדש" מראה רק את מה שעוד לא ראית מאז הפעם האחרונה'] },

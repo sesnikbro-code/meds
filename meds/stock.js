@@ -98,6 +98,7 @@ export function renderStock(main) {
         <div class="med-ic"><i class="ti ${formOf(m).icon}"></i></div>
         <div class="info"><div class="name">${esc(m.name)}</div>
           <div class="stock-left"><b>${m.stock <= 0 ? 'נגמר' : `נשארו ${esc(amount(m, m.stock))}`}</b>${left != null && m.stock > 0 ? ` · מספיק לעוד כ-${left} ימים (עד ${until.getDate()}.${until.getMonth() + 1})` : m.prn ? ' · לפי הצורך' : ''}</div>
+          ${stampText(m)}
           ${low ? `<div class="stock-rx ${rxStatus(m).ok ? 'ok' : 'no'}">${esc(rxText(m))}</div>` : ''}
         </div>
         <button class="icon-btn" data-act="stockEdit" data-med="${esc(m.id)}" aria-label="עדכון מלאי"><i class="ti ti-pencil"></i></button>
@@ -132,6 +133,13 @@ function openStock(id) {
   $('#stockDialog').showModal();
 }
 
+// Who last counted / added a box, and when (not changed by the automatic decrease when a dose is taken)
+const stamp = (how) => ({ stockAt: Date.now(), stockBy: ctx.deviceName?.() || '', stockHow: how });
+function stampText(m) {
+  if (!m.stockAt) return '';
+  const d = new Date(m.stockAt), p2 = (n) => String(n).padStart(2, '0');
+  return `<div class="stock-upd"><i class="ti ti-clock-edit"></i> עודכן ${d.getDate()}.${d.getMonth() + 1} · ${p2(d.getHours())}:${p2(d.getMinutes())}${m.stockBy ? ` · ${ctx.esc(m.stockBy)}` : ''} · ${m.stockHow === 'box' ? '+ קופסה' : 'ספירה'}</div>`;
+}
 async function save(m, changes, msg) {
   try { await ctx.store.saveMed({ ...m, ...changes }); ctx.toast(msg); }
   catch (e) { console.error(e); ctx.toast('השמירה נכשלה, נסה שוב'); }
@@ -183,7 +191,7 @@ export function stockAction(act, el) {
     if (!m) return true;
     if (!m.boxSize) { openStock(m.id); ctx.toast('כתוב כמה יש בקופסה'); return true; }
     const stock = Math.max(0, m.stock || 0) + m.boxSize;
-    save(m, { stock, stockFull: stock }, `נוספה קופסה: עכשיו ${ctx.amount(m, stock)}`);
+    save(m, { stock, stockFull: stock, ...stamp('box') }, `נוספה קופסה: עכשיו ${ctx.amount(m, stock)}`);
     return true;
   }
   return false;
@@ -206,6 +214,6 @@ export function initStock(c) {
     const box = f.box.value === '' ? null : Math.max(0, Number(f.box.value)) || null;
     const alertQty = Math.max(0, Number(f.alertQty.value) || 0);
     $('#stockDialog').close();
-    await save(m, { stock: count, stockFull: count, boxSize: box, alertQty }, 'המלאי נשמר');
+    await save(m, { stock: count, stockFull: count, boxSize: box, alertQty, ...(count !== m.stock ? stamp('count') : {}) }, 'המלאי נשמר');
   });
 }

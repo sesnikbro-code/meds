@@ -699,3 +699,4 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .note-copy { position:absolute; bottom:1px; inset-inline-start:24px; background:none; border:0; color:var(--accent); font-size:14px; padding:2px; opacity:.85; cursor:pointer; }
 .note-copy.done { color:#2F7A55; opacity:1; }
 .note-bubble { min-width:96px; padding-bottom:22px; }
+.stock-upd { font-size:12px; color:#7b8c81; margin-top:3px; display:flex; align-items:center; gap:4px; }
