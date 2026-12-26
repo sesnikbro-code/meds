@@ -1,7 +1,7 @@
 import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=10.0';
 import { createLocalStore, createFirebaseStore } from './store.js?v=10.0';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=10.0';
-import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=10.4';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=10.5';
 import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=10.4';
 import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=10.3';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=10.4';
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '10.4'; // also update ?v= in index.html
+const APP_VERSION = '10.5'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -432,8 +432,8 @@ function renderHome() {
   const tiles = [
     { v: 'today', icon: 'ti-list-check', label: 'היום', c: 't-green', badge: pending, sub: pending ? `${pending} לא נלקחו` : 'הכל בסדר' },
     { v: 'notes', icon: 'ti-message-circle', label: 'הודעות', c: 't-teal', dot: unread > 0 },
-    { v: 'vitals', isNew: 'vitals-8.8', icon: 'ti-heart-rate-monitor', label: 'מדדים', c: 't-coral', sub: latestBp() },
-    { v: 'meds', icon: 'ti-stethoscope', label: 'טיפול', c: 't-blue', sub: docsNext ? `פגישה ${docsNext.date === today ? 'היום' : docsNext.date.split('-').reverse().slice(0, 2).join('.')}` : '' },
+    { v: 'vitals', isNew: 'vitals-8.8', icon: 'ti-heart-rate-monitor', label: 'מדדים', c: 't-coral', lead: 'vSum-10.4', sub: latestBp() },
+    { v: 'meds', icon: 'ti-stethoscope', label: 'טיפול', c: 't-blue', lead: loadDoctors().length ? 'visit-10.4' : '', sub: docsNext ? `פגישה ${docsNext.date === today ? 'היום' : docsNext.date.split('-').reverse().slice(0, 2).join('.')}` : '' },
     { v: 'stock', icon: 'ti-package', label: 'מלאי', c: 't-amber', badge: low, sub: low ? `${low} חוסרים` : '' },
     { v: 'progress', icon: 'ti-chart-bar', label: 'התקדמות', c: 't-purple' },
     { v: 'docs', icon: 'ti-file-description', label: 'סיכומים', c: 't-gray' },
@@ -442,7 +442,7 @@ function renderHome() {
   ];
   main.innerHTML = patientSwitcher() + `<div class="home-date">יום ${DAYS[now.getDay()]} · ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}${deviceName() ? ` · שלום ${esc(deviceName())}` : ''}</div>
     ${updateBanner()}${stockBanner()}
-    <div class="home-grid">${tiles.map((t) => `<button class="home-tile" data-act="go" data-view="${t.v}"${t.isNew ? ` data-new="${t.isNew}"` : ''}>
+    <div class="home-grid">${tiles.map((t) => `<button class="home-tile" data-act="go" data-view="${t.v}"${t.isNew ? ` data-new="${t.isNew}"` : ''}${t.lead ? ` data-lead="${t.lead}"` : ''}>
       <span class="home-ic ${t.c}"><i class="ti ${t.icon}"></i>${t.badge ? `<b class="home-badge">${t.badge > 9 ? '9+' : t.badge}</b>` : t.dot ? '<b class="home-badge dot"></b>' : ''}</span>
       <span class="home-label">${t.label}</span>${t.sub ? `<span class="home-sub">${esc(t.sub)}</span>` : ''}</button>`).join('')}</div>
     <div class="alerts-title"><i class="ti ti-bell"></i> התראות בטלפון הזה</div>
@@ -459,8 +459,9 @@ const newSeen = () => new Set(LS.get('newSeen', []));
 function markNew() {
   if (rxTried()) { const s0 = newSeen(); if (!s0.has('rx-8.5')) { s0.add('rx-8.5'); LS.set('newSeen', [...s0]); } }
   const seen = newSeen();
-  document.querySelectorAll('[data-new]').forEach((el) => {
-    const on = !seen.has(el.dataset.new);
+  // data-lead: a bubble on the way to something new; stays until the new thing itself is tapped
+  document.querySelectorAll('[data-new], [data-lead]').forEach((el) => {
+    const on = [el.dataset.new, el.dataset.lead].some((k) => k && !seen.has(k));
     el.classList.toggle('has-try', on);
     const b = el.querySelector(':scope > .try-me');
     if (on && !b) el.insertAdjacentHTML('afterbegin', `<span class="try-me${el.classList.contains('home-tile') ? '' : ' small'}">תנסה אותי! <i class="ti ti-hand-finger-down"></i></span>`);
@@ -476,6 +477,7 @@ document.addEventListener('click', (e) => {
 // ---------- "what's new" note: once per phone after each update ----------
 // Add an entry here with every new version (newest first), in plain Hebrew.
 const CHANGELOG = [
+  { v: '10.5', items: ['הבועות הוורודות מופיעות כבר במסך הבית ומובילות עד לכפתור החדש'] },
   { v: '10.4', items: ['הבר התחתון קצר: הודעות, מדדים, טיפול ו"עוד". ב"עוד" נמצאים היום, מלאי, מרשמים, סיכומים והתקדמות', 'במדדים: סיכום לרופא, יומי, שבועי או חודשי, לשליחה בווטסאפ או כ-PDF', 'בכרטיס של כל רופא: "כתוב סיכום פגישה", וכל הסיכומים הקודמים נשמרים שם'] },
   { v: '10.3', items: ['בהודעות אפשר לגלול למעלה להודעות קודמות בלי שהאפליקציה תתרענן', 'אחרי רענון או עדכון חוזרים לאותו דף, ולא למסך הבית'] },
   { v: '10.2', items: ['במלאי: מתחת לכל תרופה רשום מתי עודכן לאחרונה, מי עדכן, ואם זו ספירה או קופסה שנוספה'] },

@@ -723,3 +723,7 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .visit summary { display:flex; justify-content:space-between; align-items:center; cursor:pointer; list-style:none; }
 .visit-text { white-space:pre-wrap; line-height:1.55; padding:6px 0; overflow-wrap:anywhere; }
 #visitForm textarea { width:100%; box-sizing:border-box; font:inherit; padding:10px; border:1px solid var(--line); border-radius:12px; }
+
+.dr-card summary.has-try { position:relative; }
+.dr-card[open] summary > .try-me { display:none; }
+body:has(.nav .has-try) .fab, body:has(.nav .has-try) #fab { transform:translateY(-46px); }

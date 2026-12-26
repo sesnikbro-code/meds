@@ -160,7 +160,7 @@ export function renderDoctors() {
     const todo = d.after.filter((x) => !x.done).length;
     const n = d.date ? daysUntil(d.date) : null;
     html += `<details class="card dr-card ${n != null && n >= 0 && n <= 2 ? 'soon' : ''}" data-dr="${esc(d.id)}" ${open.has(d.id) ? 'open' : ''}>
-      <summary><div class="med-ic"><i class="ti ti-stethoscope"></i></div>
+      <summary${d === list[0] ? ' data-lead="visit-10.4"' : ''}><div class="med-ic"><i class="ti ti-stethoscope"></i></div>
         <div class="info"><div class="name">${esc(d.name)}${d.doctor ? ` · <span class="dr-name">${esc(d.doctor)}</span>` : ''}</div>
           <div class="sub">${apptText(d)}</div>
           ${fullAddr(d) ? `<div class="sub"><span class="addr">${esc(fullAddr(d))}</span> ${mapLink(d)}</div>` : ''}
