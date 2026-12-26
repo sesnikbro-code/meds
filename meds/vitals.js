@@ -35,6 +35,13 @@ export function initVitals(c) {
   list = loadLocal();
   $('#vCancel').onclick = () => $('#vitalsDialog').close();
   $('#vitalsForm').addEventListener('submit', save);
+  $('#vSumClose').onclick = () => $('#vSumDialog').close();
+  $('#vSumTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) { sumP = b.dataset.p; sumBack = 0; renderSum(); } });
+  $('#vSumBody').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b) { sumBack = Math.max(0, sumBack + Number(b.dataset.step)); renderSum(); } });
+  $('#vSumWa').onclick = () => {
+    window.open('https://wa.me/?text=' + encodeURIComponent(sumText()), '_blank');
+  };
+  $('#vSumPdf').onclick = () => { const r = sumRange(); ctx.sharePdf({ title: `סיכום מדדים ${SUM_P[sumP].label} – ${window.PNAME}`, html: sumHtml(false), file: `מדדים ${window.PNAME} ${r.label.replace(/\./g, '-')}` }); };
 }
 export function connectVitalsCloud(store) {
   const { F, family } = store;
@@ -88,6 +95,79 @@ const dm = (at) => { const d = new Date(at); return `${d.getDate()}.${d.getMonth
 const SHORT = { o2: 'חמצן ל׳/ד׳' };
 const ROWLBL = { o2: 'חמצן' };
 
+// ---------- summary for the doctor: day / week / month ----------
+const SUM_P = { day: { days: 1, label: 'יומי' }, week: { days: 7, label: 'שבועי' }, month: { days: 30, label: 'חודשי' } };
+let sumP = 'week', sumBack = 0; // sumBack: how many periods back
+function sumRange() {
+  const n = SUM_P[sumP].days, now = new Date();
+  const last = new Date(now.getFullYear(), now.getMonth(), now.getDate() - sumBack * n);
+  const first = new Date(last.getFullYear(), last.getMonth(), last.getDate() - n + 1);
+  const end = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
+  return { from: +first, to: +end, label: n === 1 ? dm(+last) : `${dm(+first)} עד ${dm(+last)}` };
+}
+const sumItems = () => { const r = sumRange(); return allVitals().filter((e) => e.at >= r.from && e.at < r.to); };
+const r1 = (n) => Math.round(n * 10) / 10;
+function sumRows(items) {
+  const rows = [];
+  for (const t of TYPES) {
+    if (t.sum) {
+      const by = {};
+      for (const e of items) if (Number(e[t.key])) by[dayKey(e.at)] = (by[dayKey(e.at)] || 0) + Number(e[t.key]);
+      const v = Object.values(by);
+      if (v.length) rows.push({ label: sumP === 'day' ? `${t.label} (סה"כ)` : `${t.label} ליום`, n: v.length === 1 ? "יום אחד" : `${v.length} ימים`, avg: ML(v.reduce((a, x) => a + x, 0) / v.length), lo: { text: ML(Math.min(...v)) }, hi: { text: ML(Math.max(...v)) } });
+      continue;
+    }
+    const es = items.filter((e) => valueText(e, t));
+    if (!es.length) continue;
+    const num = (e) => (t.key === 'bp' ? Number(e.bp.sys) : Number(e[t.key]));
+    const mean = (f) => es.reduce((a, e) => a + Number(f(e)), 0) / es.length;
+    const sorted = es.slice().sort((a, b) => num(a) - num(b) || (t.key === 'bp' ? a.bp.dia - b.bp.dia : 0));
+    const end = (e) => ({ text: valueText(e, t), warn: isWarn(t, e) });
+    const dec = t.key === 'temp' || t.key === 'o2';
+    const avg = t.key === 'bp' ? `${Math.round(mean((e) => e.bp.sys))}/${Math.round(mean((e) => e.bp.dia))}`
+      : valueText({ [t.key]: dec ? r1(mean((e) => e[t.key])) : Math.round(mean((e) => e[t.key])) }, t);
+    rows.push({ label: t.label, n: es.length, avg, lo: end(sorted[0]), hi: end(sorted[sorted.length - 1]) });
+  }
+  return rows;
+}
+function sumHtml(nav = true) {
+  const { esc } = ctx;
+  const items = sumItems(), rows = sumRows(items), r = sumRange();
+  const v = (x) => `<bdi${x.warn ? ' class="vs-bad"' : ''}>${esc(x.text)}</bdi>`;
+  let html = nav ? `<div class="vs-nav"><button type="button" class="icon-btn" data-step="1" aria-label="התקופה הקודמת"><i class="ti ti-chevron-right"></i></button><b>${r.label}</b>
+    <button type="button" class="icon-btn" data-step="-1" aria-label="התקופה הבאה" ${sumBack ? '' : 'disabled'}><i class="ti ti-chevron-left"></i></button></div>` : `<div class="rp-range">${r.label}</div>`;
+  if (!rows.length) return html + '<div class="dr-empty">אין מדידות בתקופה הזאת.</div>';
+  html += `<table class="rp vs-table"><tr><th>מדד</th><th>ממוצע</th><th>נמוך – גבוה</th><th>מדידות</th></tr>`
+    + rows.map((x) => `<tr><td>${esc(x.label)}</td><td><b><bdi>${esc(x.avg)}</bdi></b></td><td>${v(x.lo)} – ${v(x.hi)}</td><td>${x.n}</td></tr>`).join('') + `</table>
+    <div class="rp-note">בשתייה ובשתן נספרים רק ימים שנרשמו. באדום: ערך חריג.</div><h3>כל המדידות</h3>`;
+  let day = null;
+  for (const e of items) {
+    if (dayKey(e.at) !== day) { day = dayKey(e.at); html += `<div class="vs-day">יום ${DAYS[new Date(e.at).getDay()]} ${dm(e.at)}</div>`; }
+    html += `<div class="vs-row"><b>${hm(e.at)}</b> ${TYPES.filter((t) => valueText(e, t)).map((t) => `${t.label} <bdi${isWarn(t, e) ? ' class="vs-bad"' : ''}>${esc(valueText(e, t))}</bdi>`).join(' · ')}${e.note ? ` · ${esc(e.note)}` : ''}${e.by ? ` <small>(${esc(e.by)})</small>` : ''}</div>`;
+  }
+  return html;
+}
+function sumText() {
+  const items = sumItems(), r = sumRange();
+  const head = [`*סיכום מדדים ${SUM_P[sumP].label} – ${window.PNAME}*`, r.label, ''];
+  for (const x of sumRows(items)) head.push(`${x.label}: ממוצע ${x.avg}, נמוך ${x.lo.text}, גבוה ${x.hi.text}`);
+  if (!items.length) head.push('אין מדידות בתקופה הזאת');
+  const det = [];
+  let day = null;
+  for (const e of items) {
+    if (dayKey(e.at) !== day) { day = dayKey(e.at); det.push('', `*יום ${DAYS[new Date(e.at).getDay()]} ${dm(e.at)}*`); }
+    det.push(`${hm(e.at)} ${TYPES.filter((t) => valueText(e, t)).map((t) => `${t.label} ${valueText(e, t)}`).join(', ')}${e.note ? `, ${e.note}` : ''}`);
+  }
+  const sign = `\n\nנשלח ע"י ${ctx.deviceName() || 'לא ידוע'}`;
+  const full = [...head, ...det].join('\n');
+  // A very long message doesn't open in WhatsApp: then only the summary goes, and says so
+  return (full.length <= 3000 ? full : head.join('\n') + '\n\nכל המדידות מופיעות ב-PDF') + sign;
+}
+function renderSum() {
+  document.querySelectorAll('#vSumTabs [data-p]').forEach((b) => b.classList.toggle('on', b.dataset.p === sumP));
+  $('#vSumBody').innerHTML = sumHtml();
+}
+
 export function renderVitals(main) {
   const { esc } = ctx;
   const items = allVitals();
@@ -105,7 +185,8 @@ export function renderVitals(main) {
       <i class="ti ${t.icon}"></i><div class="vt-val">${e ? esc(valueText(e, t)) : '–'}</div>
       <small>${SHORT[t.key] || t.label}${e ? ` · ${dm(e.at)}` : ''}</small>${e?.by ? `<small class="vt-by">${esc(e.by)}</small>` : ''}</button>`;
   }).join('') + `</div>
-    <button class="primary full-list" data-act="vAdd" data-new="vAdd-8.8"><i class="ti ti-plus"></i> רישום מדידה</button>`;
+    <button class="primary full-list" data-act="vAdd" data-new="vAdd-8.8"><i class="ti ti-plus"></i> רישום מדידה</button>
+    <button class="secondary full-list vs-open" data-act="vSum" data-new="vSum-10.4"><i class="ti ti-report-medical"></i> סיכום מדדים לרופא</button>`;
   if (!items.length) html += `<div class="card dr-empty">עוד אין מדידות. לוחצים "רישום מדידה", והתאריך והשעה נכנסים לבד.</div>`;
   let day = null;
   for (const e of items.slice(0, 200)) {
@@ -159,6 +240,7 @@ async function save(ev) {
 }
 
 export async function vitalsAction(act, el) {
+  if (act === 'vSum') { sumBack = 0; renderSum(); $('#vSumDialog').showModal(); return true; }
   if (act === 'vAdd') { openAdd(el.dataset.type); return true; }
   if (act === 'vDel') {
     if (!confirm('למחוק את המדידה?')) return true;

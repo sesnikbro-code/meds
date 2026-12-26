@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F3F6F3">
   <title>ניהול תרופות</title>
-  <link rel="manifest" href="manifest.json?v=10.3">
+  <link rel="manifest" href="manifest.json?v=10.4">
   <link rel="icon" href="icons/icon-192.png?v=3">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="style.css?v=10.3">
+  <link rel="stylesheet" href="style.css?v=10.4">
   <script>
     // Several patients (אבא, אמא…): each one's data on this phone is kept apart. Keys of the first patient
     // stay as they were; another patient's keys get a prefix. Things about the phone/person stay shared.
@@ -46,12 +46,8 @@
   <nav class="nav">
     <button data-view="notes" type="button"><i class="ti ti-message-circle"></i><span>הודעות</span><b class="nav-badge" hidden></b></button>
     <button data-view="vitals" type="button"><i class="ti ti-heart-rate-monitor"></i><span>מדדים</span></button>
-    <button data-view="today" type="button"><i class="ti ti-list-check"></i><span>היום</span></button>
-    <button data-view="progress" type="button"><i class="ti ti-chart-bar"></i><span>התקדמות</span></button>
     <button data-view="meds" type="button"><i class="ti ti-stethoscope"></i><span>טיפול</span></button>
-    <button data-view="stock" type="button"><i class="ti ti-package"></i><span>מלאי</span></button>
-    <button data-view="docs" type="button"><i class="ti ti-file-description"></i><span>סיכומים</span></button>
-    <button data-view="rx" type="button"><i class="ti ti-file-certificate"></i><span>מרשמים</span><b class="nav-badge rx-nb" hidden></b></button>
+    <button data-act="more" data-new="more-10.4" type="button"><i class="ti ti-dots"></i><span>עוד</span><b class="nav-badge rx-nb" hidden></b></button>
   </nav>
 
   <dialog id="medDialog">
@@ -308,6 +304,23 @@
     </form>
   </dialog>
   <div id="rxBar" class="rx-bar" hidden role="status"></div>
+  <dialog id="moreSheet" class="more-sheet"><h2>עוד</h2><div class="more-grid" id="moreGrid"></div></dialog>
+  <dialog id="vSumDialog" class="report-dialog">
+    <div class="rp-top"><b>סיכום מדדים לרופא</b><button type="button" class="icon-btn" id="vSumClose" aria-label="סגור"><i class="ti ti-x"></i></button></div>
+    <div class="vs-tabs" id="vSumTabs"><button type="button" data-p="day">יומי</button><button type="button" data-p="week">שבועי</button><button type="button" data-p="month">חודשי</button></div>
+    <div class="rp-body" id="vSumBody"></div>
+    <div class="rp-actions"><button type="button" class="share-wa" id="vSumWa"><i class="ti ti-brand-whatsapp"></i> הודעה בווטסאפ</button><button type="button" class="share-pdf" id="vSumPdf"><i class="ti ti-file-type-pdf"></i> שליחת PDF</button></div>
+  </dialog>
+  <dialog id="visitDialog">
+    <form id="visitForm" class="doc-form">
+      <h2 id="visitTitle">סיכום פגישה</h2>
+      <label>תאריך הפגישה<input name="date" type="date" required></label>
+      <label>מה נאמר בפגישה<textarea name="text" rows="9" maxlength="6000" placeholder="כותבים חופשי, או מקליטים במיקרופון של המקלדת…"></textarea></label>
+      <p class="form-error" id="visitError"></p>
+      <div class="dialog-actions"><button type="submit" class="primary">שמור</button><button type="button" class="ghost" id="visitCancel">ביטול</button>
+        <button type="button" class="ghost danger" id="visitDelete"><i class="ti ti-trash"></i> מחק</button></div>
+    </form>
+  </dialog>
   <dialog id="vitalsDialog">
     <form id="vitalsForm" class="doc-form">
       <h2>רישום מדידה</h2>
@@ -364,6 +377,6 @@
     </form>
   </div>
 
-  <script type="module" src="app.js?v=10.3"></script>
+  <script type="module" src="app.js?v=10.4"></script>
 </body>
 </html>

@@ -127,6 +127,29 @@ function listHtml(d, kind, title, placeholder) {
     </form></div>`;
 }
 
+// What was said at each visit: free text, newest first, shared with the family
+const dmy = (s) => (s || '').split('-').reverse().map(Number).join('.');
+function visitsHtml(d) {
+  const vs = (d.visits || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.at - a.at);
+  return `<div class="dr-sec"><button type="button" class="primary visit-new" data-act="drVisit" data-dr="${esc(d.id)}" data-new="visit-10.4"><i class="ti ti-pencil"></i> כתוב סיכום פגישה</button>
+    ${vs.length ? `<div class="dr-sec-title">סיכומים קודמים</div>` + vs.map((v) => `<details class="visit"><summary><span>${esc(dmy(v.date))}${v.by ? ` · ${esc(v.by)}` : ''}</span><i class="ti ti-chevron-down chev"></i></summary>
+      <div class="visit-text">${esc(v.text)}</div><button type="button" class="link-btn" data-act="drVisit" data-dr="${esc(d.id)}" data-visit="${esc(v.id)}"><i class="ti ti-pencil"></i> עריכה</button></details>`).join('') : ''}</div>`;
+}
+let visitFor = null; // { dr, visit }
+function openVisit(dr, visit) {
+  const d = loadDoctors().find((x) => x.id === dr);
+  if (!d) return;
+  const v = (d.visits || []).find((x) => x.id === visit);
+  visitFor = { dr, visit: v?.id || null };
+  const f = document.querySelector('#visitForm'), today = ymd(new Date());
+  document.querySelector('#visitTitle').textContent = `סיכום פגישה · ${d.name}`;
+  document.querySelector('#visitError').textContent = '';
+  document.querySelector('#visitDelete').hidden = !v;
+  f.date.value = v?.date || (d.date && d.date <= today ? d.date : today);
+  f.text.value = v?.text || '';
+  document.querySelector('#visitDialog').showModal();
+}
+
 export function renderDoctors() {
   const list = loadDoctors().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
   let html = `<div class="sec-head"><h2>רופאים ופגישות</h2>
@@ -146,6 +169,7 @@ export function renderDoctors() {
         <button type="button" class="icon-btn dr-del" data-act="drDel" data-dr="${esc(d.id)}" aria-label="מחק את ${esc(d.name)}"><i class="ti ti-trash"></i></button>
         <i class="ti ti-chevron-down chev"></i></summary>
       ${listHtml(d, 'bring', 'להכין ולהביא לפגישה', 'עוד משהו להביא (בדיקות דם, צילום…)')}
+      ${visitsHtml(d)}
       ${listHtml(d, 'after', 'הערות ומשימות אחרי הפגישה', 'מה צריך לעשות בעקבות הפגישה')}
       <div class="btn-row"><button class="secondary" data-act="drEdit" data-dr="${esc(d.id)}"><i class="ti ti-pencil"></i> פגישה הבאה / עריכה</button></div>
     </details>`;
@@ -164,6 +188,7 @@ function update(id, fn) {
 
 export function doctorsAction(act, el) {
   const id = el.dataset.dr;
+  if (act === 'drVisit') { openVisit(id, el.dataset.visit); return true; }
   if (act === 'drAdd') { openDialog(null); return true; }
   if (act === 'drEdit') { openDialog(id); return true; }
   if (act === 'drDel') {
@@ -213,6 +238,29 @@ export function initDoctors(c) {
   ctx = c;
   const dlg = document.querySelector('#drDialog');
   const f = document.querySelector('#drForm');
+  const vd = document.querySelector('#visitDialog'), vf = document.querySelector('#visitForm');
+  document.querySelector('#visitCancel').onclick = () => vd.close();
+  vf.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const text = vf.text.value.trim();
+    if (!text) { document.querySelector('#visitError').textContent = 'כתוב מה נאמר בפגישה'; return; }
+    if (!loadDoctors().some((x) => x.id === visitFor.dr)) { document.querySelector('#visitError').textContent = 'הרופא נמחק בטלפון אחר, אי אפשר לשמור'; return; }
+    open.add(visitFor.dr);
+    update(visitFor.dr, (d) => {
+      d.visits = d.visits || [];
+      const v = d.visits.find((x) => x.id === visitFor.visit);
+      if (v) Object.assign(v, { text, date: vf.date.value });
+      else d.visits.push({ id: uid(), text, date: vf.date.value, by: ctx.deviceName() || '', at: Date.now() });
+    });
+    vd.close();
+    ctx.toast('הסיכום נשמר');
+  });
+  document.querySelector('#visitDelete').onclick = () => {
+    if (!confirm('למחוק את הסיכום הזה אצל כולם?')) return;
+    update(visitFor.dr, (d) => { d.visits = (d.visits || []).filter((x) => x.id !== visitFor.visit); });
+    vd.close();
+    ctx.toast('נמחק');
+  };
   document.querySelector('#drCancel').onclick = () => dlg.close();
   const wz = () => { const u = wazeUrl({ city: f.drCity.value.trim(), street: f.drStreet.value.trim(), num: f.drNum.value.trim() }); document.querySelector('#drWazeHint').innerHTML = u ? `נוצר קישור: <a class="map-link" href="${u}" target="_blank" rel="noopener"><i class="ti ti-navigation"></i> ניווט בוויז</a>` : 'כשממלאים עיר, רחוב ומספר נוצר קישור לוויז'; };
   [f.drCity, f.drStreet, f.drNum].forEach((x) => x.addEventListener('input', wz));

@@ -701,3 +701,25 @@ body.rxbar-on #fab { transform:translateY(-48px); }
 .note-bubble { min-width:96px; padding-bottom:22px; }
 .stock-upd { font-size:12px; color:#7b8c81; margin-top:3px; display:flex; align-items:center; gap:4px; }
 .notes-list { overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+
+/* 10.4: "more" sheet, vitals summary, visit summaries */
+.more-sheet { position:fixed; inset:auto 0 calc(var(--nav-h) + env(safe-area-inset-bottom) + 8px) 0; margin:0 auto; padding:16px; box-sizing:border-box; }
+.more-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px 8px; margin-top:12px; }
+.more-tile { background:none; border:0; padding:0; display:flex; flex-direction:column; align-items:center; gap:6px; font:inherit; color:inherit; cursor:pointer; }
+.more-tile .home-ic { width:66px; height:66px; border-radius:20px; font-size:32px; }
+.more-tile.on .home-label { color:var(--accent); }
+.nav button.has-try .try-me { left:4px; right:auto; white-space:nowrap; }
+.vs-open { margin-top:8px; }
+.vs-tabs { display:flex; gap:8px; padding:10px 12px 0; }
+.vs-tabs button { flex:1; border:1px solid var(--line); background:#fff; border-radius:999px; padding:10px; font:inherit; font-weight:600; color:var(--accent-dark); }
+.vs-tabs button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.vs-nav { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.vs-nav button:disabled { opacity:.25; }
+.vs-bad { color:#C0392B; font-weight:700; }
+.vs-day { font-weight:700; margin:12px 0 2px; }
+.vs-row { padding:5px 0; border-bottom:1px solid #eee; font-size:14px; line-height:1.5; }
+.visit-new { width:100%; margin-bottom:10px; }
+.visit { border-top:1px solid var(--line); padding:8px 0; }
+.visit summary { display:flex; justify-content:space-between; align-items:center; cursor:pointer; list-style:none; }
+.visit-text { white-space:pre-wrap; line-height:1.55; padding:6px 0; overflow-wrap:anywhere; }
+#visitForm textarea { width:100%; box-sizing:border-box; font:inherit; padding:10px; border:1px solid var(--line); border-radius:12px; }

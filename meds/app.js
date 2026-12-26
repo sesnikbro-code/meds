@@ -1,10 +1,10 @@
 import { FIREBASE_CONFIG, FAMILY_CODE } from './config.js?v=10.0';
 import { createLocalStore, createFirebaseStore } from './store.js?v=10.0';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=10.0';
-import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=10.0';
-import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=10.0';
+import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=10.4';
+import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=10.4';
 import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=10.3';
-import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=10.0';
+import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=10.4';
 import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=10.0';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=10.2';
 
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '10.3'; // also update ?v= in index.html
+const APP_VERSION = '10.4'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -476,6 +476,7 @@ document.addEventListener('click', (e) => {
 // ---------- "what's new" note: once per phone after each update ----------
 // Add an entry here with every new version (newest first), in plain Hebrew.
 const CHANGELOG = [
+  { v: '10.4', items: ['הבר התחתון קצר: הודעות, מדדים, טיפול ו"עוד". ב"עוד" נמצאים היום, מלאי, מרשמים, סיכומים והתקדמות', 'במדדים: סיכום לרופא, יומי, שבועי או חודשי, לשליחה בווטסאפ או כ-PDF', 'בכרטיס של כל רופא: "כתוב סיכום פגישה", וכל הסיכומים הקודמים נשמרים שם'] },
   { v: '10.3', items: ['בהודעות אפשר לגלול למעלה להודעות קודמות בלי שהאפליקציה תתרענן', 'אחרי רענון או עדכון חוזרים לאותו דף, ולא למסך הבית'] },
   { v: '10.2', items: ['במלאי: מתחת לכל תרופה רשום מתי עודכן לאחרונה, מי עדכן, ואם זו ספירה או קופסה שנוספה'] },
   { v: '10.1', items: ['בהודעות: כפתור קטן להעתקת הודעה (ליד הפח)'] },
@@ -512,8 +513,24 @@ function showWhatsNew() {
 }
 setTimeout(() => { if (document.querySelector('#lock:not([hidden])')) LS.set('whatsNewSeen', APP_VERSION); else showWhatsNew(); }, 900);
 
+// The "more" sheet above the bottom bar
+const MORE = [
+  { v: 'today', icon: 'ti-list-check', label: 'היום', c: 't-green' },
+  { v: 'stock', icon: 'ti-package', label: 'מלאי', c: 't-amber' },
+  { v: 'rx', icon: 'ti-file-certificate', label: 'מרשמים', c: 't-rose' },
+  { v: 'docs', icon: 'ti-file-description', label: 'סיכומים', c: 't-gray' },
+  { v: 'progress', icon: 'ti-chart-bar', label: 'התקדמות', c: 't-purple' },
+];
+function openMore() {
+  const due = rxDue().length;
+  $('#moreGrid').innerHTML = MORE.map((m) => `<button type="button" class="more-tile${m.v === view ? ' on' : ''}" data-act="go" data-view="${m.v}">
+    <span class="home-ic ${m.c}"><i class="ti ${m.icon}"></i>${m.v === 'rx' && due ? `<b class="home-badge">${due > 9 ? '9+' : due}</b>` : ''}</span><span class="home-label">${m.label}</span></button>`).join('');
+  $('#moreSheet').showModal();
+}
+$('#moreSheet').addEventListener('click', (e) => { if (e.target === e.currentTarget || e.target.closest('[data-view]')) e.currentTarget.close(); });
+
 function render() {
-  document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.act === 'more' ? MORE.some((m) => m.v === view) : b.dataset.view === view));
   document.body.classList.toggle('home-view', view === 'home');
   renderRxBar(view);
   { const nb = document.querySelector('.rx-nb'); const n = rxDue().length; if (nb) { nb.hidden = !n; nb.textContent = n || ''; } }
@@ -895,6 +912,7 @@ async function toggleDose(medId, time, forceOn = false) {
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act], .nav button');
   if (!el) return;
+  if (el.dataset.act === 'more') { openMore(); return; }
   if (el.matches('.nav button')) { go(el.dataset.view); return; }
   const act = el.dataset.act;
   if (act?.startsWith('doc') && await docsAction(act, el)) return;
@@ -1422,7 +1440,7 @@ let sendsCol = null;
 initRx({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), rerender: () => render(), go: (v) => go(v),
   notify: (t, b, tag) => notify(t, b, tag), alertsOff: () => LS.get('rxAlertsOff', false),
   medNames: () => Object.values(S.meds).map((m) => m.name) });
-initVitals({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'vitals' || view === 'home', rerender: () => render() });
+initVitals({ sharePdf, esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'vitals' || view === 'home', rerender: () => render() });
 initNotes({ esc, toast: (m) => toast(m), deviceName: () => deviceName(), isActive: () => view === 'notes', rerender: () => render() });
 initStock({ rxCover: (n, d) => rxCover(n, d), sharePdf, deviceName: () => deviceName(), get S() { return S; }, get store() { return store; }, esc, amount, formOf, activeMeds, toast: (m) => toast(m), notify, remindersOff: () => LS.get('stockAlertsOff', false), ymd, addDays });
 initReport({ vitals: () => allVitals(), VTYPES, vText, deviceName: () => deviceName(),
