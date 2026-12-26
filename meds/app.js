@@ -3,7 +3,7 @@ import { createLocalStore, createFirebaseStore } from './store.js?v=10.0';
 import { initDocs, renderDocs, docsAction, connectDocsCloud } from './docs.js?v=10.0';
 import { initDoctors, renderDoctors, doctorsAction, upcomingBanner, openDoctorCard, loadDoctors, connectDoctorsCloud, apptText, checkApptReminders } from './doctors.js?v=10.0';
 import { initReport, openReport, setSends, shareWeeklyPdf, sharePdf } from './report.js?v=10.0';
-import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=10.1';
+import { initNotes, renderNotes, notesAction, connectNotesCloud, unreadCount } from './notes.js?v=10.3';
 import { initVitals, renderVitals, vitalsAction, connectVitalsCloud, latestBp, allVitals, TYPES as VTYPES, valueText as vText } from './vitals.js?v=10.0';
 import { initRx, renderRx, rxAction, connectRxCloud, rxDue, renderRxBar, checkRxAlerts, rxTried, rxCover } from './rx.js?v=10.0';
 import { initStock, renderStock, stockAction, stockBanner, checkLowStock, lowMeds } from './stock.js?v=10.2';
@@ -41,7 +41,7 @@ const amount = (m, n) => `${num(n)} ${n === 1 ? formOf(m).one : formOf(m).many}$
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const LOW_STOCK = 5;
 const SNOOZE_MIN = 10;
-const APP_VERSION = '10.2'; // also update ?v= in index.html
+const APP_VERSION = '10.3'; // also update ?v= in index.html
 $('#ver').textContent = `גרסה ${APP_VERSION}`;
 
 // ---------- updates from inside the app ----------
@@ -156,7 +156,8 @@ try {
   let y0 = null, pct = 0;
   const blocked = () => document.body.classList.contains('locked') || document.querySelector('dialog[open]');
   document.addEventListener('touchstart', (e) => {
-    y0 = window.scrollY <= 0 && !blocked() && e.touches.length === 1 ? e.touches[0].clientY : null;
+    // Never in the chat: pulling down there means reading older messages
+    y0 = view !== 'notes' && window.scrollY <= 0 && !blocked() && e.touches.length === 1 ? e.touches[0].clientY : null;
     pct = 0;
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
@@ -205,6 +206,16 @@ function goHome() {
   else { view = 'home'; render(); window.scrollTo(0, 0); }
 }
 history.replaceState({ view: 'home', depth: 0 }, '');
+// After a refresh or an update, come back to the page that was open instead of the home screen
+try {
+  const last = JSON.parse(sessionStorage.getItem('lastView') || 'null');
+  sessionStorage.removeItem('lastView');
+  if (last?.view && last.view !== 'home' && Date.now() - last.at < 60000) {
+    view = last.view;
+    history.pushState({ view, depth: 1 }, '');
+  }
+} catch { /* ignore */ }
+window.addEventListener('pagehide', () => { try { sessionStorage.setItem('lastView', JSON.stringify({ view, at: Date.now() })); } catch { /* ignore */ } });
 window.addEventListener('popstate', (e) => {
   const open = document.querySelector('dialog[open]');
   if (open) { // phone back with a window open: close the window, stay on the page
@@ -465,6 +476,7 @@ document.addEventListener('click', (e) => {
 // ---------- "what's new" note: once per phone after each update ----------
 // Add an entry here with every new version (newest first), in plain Hebrew.
 const CHANGELOG = [
+  { v: '10.3', items: ['בהודעות אפשר לגלול למעלה להודעות קודמות בלי שהאפליקציה תתרענן', 'אחרי רענון או עדכון חוזרים לאותו דף, ולא למסך הבית'] },
   { v: '10.2', items: ['במלאי: מתחת לכל תרופה רשום מתי עודכן לאחרונה, מי עדכן, ואם זו ספירה או קופסה שנוספה'] },
   { v: '10.1', items: ['בהודעות: כפתור קטן להעתקת הודעה (ליד הפח)'] },
   { v: '10.0', items: ['כמה מטופלים: למעלה במסך הבית בוחרים אבא או אמא, ולכל אחד יש הכל בנפרד – תרופות, מדדים, מלאי, מרשמים, טיפול וסיכומים', 'ההודעות משותפות לכולם', 'בועה אדומה על השם של המטופל השני = מנות שלא נלקחו אצלו', 'במדדים: שתייה ושתן במ״ל, עם סיכום יומי', 'כפתור + להוספת מטופל נוסף'] },

@@ -61,9 +61,12 @@ function when(at) {
   return `${d.getDate()}.${d.getMonth() + 1} ${t}`;
 }
 
-function renderList() {
+function renderList(toEnd = false) {
   const box = $('#notesList');
   if (!box) return;
+  // Reading older messages: keep the place when something new arrives. Otherwise stay at the newest.
+  const reading = !toEnd && box.childElementCount > 0 && box.scrollHeight - box.scrollTop - box.clientHeight > 60;
+  const keep = box.scrollTop;
   const { esc } = ctx;
   const me = ctx.deviceName();
   const list = sorted();
@@ -83,10 +86,12 @@ function renderList() {
       <div class="note-bubble">${esc(n.text)}<span class="note-time">${when(n.at)}</span><button class="note-copy" data-act="noteCopy" data-id="${esc(n.id)}" aria-label="העתק הודעה"><i class="ti ti-copy"></i></button><button class="note-del" data-act="noteDel" data-id="${esc(n.id)}" aria-label="מחק הודעה"><i class="ti ti-trash"></i></button></div>
     </div>`;
   }).join('');
-  box.scrollTop = box.scrollHeight;
+  box.scrollTop = reading ? keep : box.scrollHeight;
 }
 
 export function renderNotes(main) {
+  // Already open: refresh only the list, so the text being typed and the scroll position stay
+  if (main.querySelector('#notesList')) { renderList(); markSeen(); return; }
   main.innerHTML = `<div class="notes-head"><i class="ti ti-notes"></i> הערות / הודעות לתזכורת</div>
     <div class="notes-list" id="notesList"></div>
     <form class="notes-send" id="notesForm" autocomplete="off">
@@ -103,12 +108,13 @@ export function renderNotes(main) {
     if (!text) return;
     const note = { text, by: ctx.deviceName() || 'לא ידוע', at: Date.now() };
     input.value = ''; input.style.height = 'auto';
+    const end = $('#notesList'); if (end) end.scrollTop = end.scrollHeight;
     if (cloud) {
       try { await cloud.F.addDoc(cloud.col, note); } catch (e) { console.error(e); ctx.toast('השליחה נכשלה'); input.value = text; }
     } else {
       notes.push({ id: Math.random().toString(36).slice(2), ...note });
       localStorage.setItem(LS_KEY, JSON.stringify(notes));
-      renderList();
+      renderList(true);
     }
   });
 }
